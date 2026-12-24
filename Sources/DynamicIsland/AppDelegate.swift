@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var cancellables: Set<AnyCancellable> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        MainMenu.install()
         viewModel.refreshGeometry()
         let root = NotchRootView()
             .environmentObject(viewModel)
