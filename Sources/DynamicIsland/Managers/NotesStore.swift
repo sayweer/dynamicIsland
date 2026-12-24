@@ -13,6 +13,18 @@ struct Bookmark: Identifiable, Codable, Equatable {
     var urlString: String
 
     var url: URL? { URL(string: urlString) }
+
+    /// Elle ad verilmemiş bağlantıda tam adres yerine site adı görünür.
+    var displayTitle: String {
+        guard title == urlString, let host = url?.host else { return title }
+        return host.replacingOccurrences(of: "www.", with: "")
+    }
+
+    var displayPath: String? {
+        guard let url else { return nil }
+        let path = title == urlString ? url.path : (url.host ?? "") + url.path
+        return path.isEmpty || path == "/" ? nil : path
+    }
 }
 
 /// Quick notes and saved links, both living in the notch.
@@ -24,7 +36,6 @@ final class NotesStore: ObservableObject {
     /// Yarım kalmış yazılar. Ada kapanınca ya da sekme değişince görünüm yok olur;
     /// taslaklar burada yaşar ki kullanıcı kaldığı yerden sürsün.
     @Published var draftNote = ""
-    @Published var draftLink = ""
     @Published private(set) var editingID: UUID?
     @Published var editingText = ""
 
@@ -36,24 +47,33 @@ final class NotesStore: ObservableObject {
         loading = false
     }
 
-    func addNote(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        notes.insert(QuickNote(id: UUID(), text: trimmed, date: Date()), at: 0)
+    var canCapture: Bool { !draftNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Yakalama alanındakini kaydeder: yalnız bir adresse bağlantı, değilse not.
+    func capture() {
+        let text = draftNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        if let link = ClipContent.link(in: text) {
+            bookmarks.removeAll { $0.urlString == link.absoluteString }
+            bookmarks.insert(Bookmark(id: UUID(), title: link.absoluteString, urlString: link.absoluteString), at: 0)
+        } else {
+            notes.insert(QuickNote(id: UUID(), text: text, date: Date()), at: 0)
+        }
+        draftNote = ""
     }
 
     func removeNote(_ note: QuickNote) {
-        notes.removeAll { $0.id == note.id }
+        guard let index = notes.firstIndex(of: note) else { return }
+        notes.remove(at: index)
+        UndoCenter.shared.offer("Not silindi", undo: { [weak self] in self?.notes.restore(note, at: index) })
     }
 
     func updateNote(_ note: QuickNote, text: String) {
         guard let index = notes.firstIndex(where: { $0.id == note.id }) else { return }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            notes.remove(at: index)
-        } else {
-            notes[index].text = trimmed
-        }
+        // Boşaltıp vazgeçen kişi notunu kaybetmesin; silmenin kendi düğmesi ve geri alması var.
+        guard !trimmed.isEmpty else { return }
+        notes[index].text = trimmed
     }
 
     /// Açık düzenlemeyi kaydedip yenisine geçer; önceki değişiklik kaybolmaz.
@@ -72,22 +92,10 @@ final class NotesStore: ObservableObject {
         updateNote(note, text: editingText)
     }
 
-    func addBookmark(title: String, urlString: String) {
-        var normalized = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalized.isEmpty else { return }
-        if !normalized.hasPrefix("http://") && !normalized.hasPrefix("https://") {
-            normalized = "https://" + normalized
-        }
-        guard URL(string: normalized) != nil else { return }
-        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        bookmarks.insert(
-            Bookmark(id: UUID(), title: name.isEmpty ? normalized : name, urlString: normalized),
-            at: 0
-        )
-    }
-
     func removeBookmark(_ bookmark: Bookmark) {
-        bookmarks.removeAll { $0.id == bookmark.id }
+        guard let index = bookmarks.firstIndex(of: bookmark) else { return }
+        bookmarks.remove(at: index)
+        UndoCenter.shared.offer("Bağlantı silindi", undo: { [weak self] in self?.bookmarks.restore(bookmark, at: index) })
     }
 
     func open(_ bookmark: Bookmark) {

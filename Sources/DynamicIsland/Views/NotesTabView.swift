@@ -1,197 +1,187 @@
 import SwiftUI
 
-/// Quick notes on the left, saved links on the right.
+/// Notlar: tek bir yakalama alanı. Bağlantı yapıştırılırsa yer imi, gerisi not olur.
 struct NotesTabView: View {
-    @EnvironmentObject private var notes: NotesStore
-    @EnvironmentObject private var browser: BrowserModel
     @EnvironmentObject private var vm: NotchViewModel
-
-    @FocusState private var editFocused: Bool
+    @EnvironmentObject private var notes: NotesStore
+    @FocusState private var isCapturing: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            notesColumn
-            Divider().overlay(Color.white.opacity(0.1))
-            bookmarksColumn
-        }
-        .islandCard()
-    }
-
-    private var notesColumn: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            CardTitle("Hızlı Notlar", symbol: "note.text", tint: .yellow)
-            HStack(spacing: 6) {
-                TextField("Not yaz ve Enter'a bas…", text: $notes.draftNote)
-                    .textFieldStyle(.plain)
-                    .font(.caption)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.07)))
-                    .onSubmit(addNote)
-                Button(action: addNote) {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(.yellow)
-                }
-                .buttonStyle(IslandButtonStyle())
-                .accessibilityLabel("Not ekle")
-            }
-            if notes.notes.isEmpty {
-                Text("Aklınızdakini hemen buraya bırakın.")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.3))
-                Spacer()
+        VStack(alignment: .leading, spacing: 12) {
+            capture
+            if notes.notes.isEmpty && notes.bookmarks.isEmpty {
+                EmptyState(title: "Aklınızdakini bırakın", detail: "Yazıp ↩ tuşuna basın. Yarım kalan yazı siz dönene dek burada durur.")
+                    .background { Watermark() }
             } else {
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(notes.notes) { note in
-                            HStack(alignment: .top, spacing: 6) {
-                                if notes.editingID == note.id {
-                                    TextField("", text: $notes.editingText, axis: .vertical)
-                                        .textFieldStyle(.plain)
-                                        .font(.caption)
-                                        .foregroundStyle(.white)
-                                        .focused($editFocused)
-                                        .onSubmit(notes.commitEditing)
-                                } else {
-                                    Text(note.text)
-                                        .font(.caption)
-                                        .foregroundStyle(.white.opacity(0.85))
-                                        .lineLimit(3)
-                                        .textSelection(.enabled)
-                                }
-                                Spacer(minLength: 4)
-                                if notes.editingID == note.id {
-                                    Button(action: notes.commitEditing) {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(.green)
-                                    }
-                                    .buttonStyle(IslandButtonStyle())
-                                    .accessibilityLabel("Düzenlemeyi kaydet")
-                                } else {
-                                    Button {
-                                        notes.beginEditing(note)
-                                        editFocused = true
-                                    } label: {
-                                        Image(systemName: "pencil")
-                                            .font(.system(size: 10))
-                                            .foregroundStyle(.white.opacity(0.3))
-                                    }
-                                    .buttonStyle(IslandButtonStyle())
-                                    .help("Düzenle")
-                                    .accessibilityLabel("Notu düzenle")
-                                }
-                                Button {
-                                    withAnimation(Motion.standard) { notes.removeNote(note) }
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(.white.opacity(0.3))
-                                }
-                                .buttonStyle(IslandButtonStyle())
-                                .accessibilityLabel("Notu sil")
-                            }
-                            .padding(7)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color.yellow.opacity(0.08))
-                            )
-                            .transition(.opacity)
-                        }
+                HStack(alignment: .top, spacing: 20) {
+                    NotesColumn()
+                    if !notes.bookmarks.isEmpty {
+                        Theme.Surface.hairline.frame(width: 1)
+                        LinksColumn().frame(width: 212)
                     }
-                    .animation(Motion.standard, value: notes.notes.count)
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { if vm.openReason == .keyboard { isCapturing = true } }
+        .onDisappear(perform: notes.commitEditing)
     }
 
-    private var bookmarksColumn: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            CardTitle("Yer İmleri", symbol: "bookmark.fill", tint: .blue)
-            HStack(spacing: 6) {
-                TextField("Bağlantı yapıştır…", text: $notes.draftLink)
-                    .textFieldStyle(.plain)
-                    .font(.caption)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(Color.white.opacity(0.07)))
-                    .onSubmit(addBookmark)
-                Button(action: addBookmark) {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(.blue)
-                }
-                .buttonStyle(IslandButtonStyle())
-                .accessibilityLabel("Yer imi ekle")
+    private var capture: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            TextField(
+                "Not", text: $notes.draftNote,
+                prompt: Text("Not yazın ya da bağlantı yapıştırın").foregroundColor(Theme.Ink.tertiary), axis: .vertical
+            )
+            .textFieldStyle(.plain).font(Theme.Text.body).foregroundStyle(Theme.Ink.primary)
+            .lineLimit(1...3)
+            .focused($isCapturing)
+            .onSubmit(notes.capture)
+            .padding(.vertical, 6)
+            IconButton(symbol: "arrow.up", label: "Kaydet", target: 24, isOn: notes.canCapture, action: notes.capture)
+                .disabled(!notes.canCapture)
+                .padding(.bottom, 2)
+        }
+        .padding(.leading, 12).padding(.trailing, 4)
+        .well(10)
+    }
+}
+
+private struct NotesColumn: View {
+    @EnvironmentObject private var notes: NotesStore
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 6) {
+                ForEach(notes.notes) { NoteRow(note: $0).transition(.opacity) }
             }
-            if notes.bookmarks.isEmpty {
-                Text("Sık kullandığınız bağlantıları kaydedin.")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.3))
-                Spacer()
+            .padding(.bottom, 8)
+            .animation(Motion.standard, value: notes.notes.map(\.id))
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct NoteRow: View {
+    @EnvironmentObject private var notes: NotesStore
+    let note: QuickNote
+    @ViewState private var isHovering = false
+    @ViewState private var copied = false
+    @FocusState private var isFocused: Bool
+
+    private var isEditing: Bool { notes.editingID == note.id }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            if isEditing {
+                TextField("Not", text: $notes.editingText, axis: .vertical)
+                    .textFieldStyle(.plain).font(Theme.Text.body).foregroundStyle(Theme.Ink.primary)
+                    .focused($isFocused)
+                    .onSubmit(notes.commitEditing)
+                    .onAppear { isFocused = true }
+                    .padding(.vertical, 5)
+                IconButton(symbol: "checkmark", label: "Kaydet", target: 26, isOn: true, action: notes.commitEditing)
             } else {
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(notes.bookmarks) { bookmark in
-                            HStack(spacing: 6) {
-                                Image(systemName: "link")
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(.blue)
-                                Text(bookmark.title)
-                                    .font(.caption)
-                                    .foregroundStyle(.white.opacity(0.85))
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                Spacer(minLength: 4)
-                                Button {
-                                    withAnimation(Motion.standard) { notes.removeBookmark(bookmark) }
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(.white.opacity(0.3))
-                                }
-                                .buttonStyle(IslandButtonStyle())
-                                .accessibilityLabel("Yer imini sil")
-                            }
-                            .padding(7)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color.blue.opacity(0.08))
-                            )
-                            .contentShape(RoundedRectangle(cornerRadius: 8))
-                            .transition(.opacity)
-                            .onTapGesture { notes.open(bookmark) }
-                            .contextMenu {
-                                Button("Varsayılan Tarayıcıda Aç") { notes.open(bookmark) }
-                                Button("Island Tarayıcısında Aç") {
-                                    browser.load(bookmark.urlString)
-                                    vm.activeTab = .browser
-                                }
-                                Divider()
-                                Button("Sil") { notes.removeBookmark(bookmark) }
+                Text(note.text).font(Theme.Text.body).foregroundStyle(Theme.Ink.primary)
+                    .lineLimit(4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 5)
+                    .contentShape(Rectangle())
+                    // Düzenlemek, kalemi aramaktan kolay olmalı.
+                    .onTapGesture { notes.beginEditing(note) }
+                if isHovering {
+                    IconButton(symbol: copied ? "checkmark" : "doc.on.doc", label: "Kopyala", size: 11, target: 26) { copy() }
+                    IconButton(symbol: "xmark", label: "Notu sil", size: 10, target: 26) { notes.removeNote(note) }
+                }
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 2)
+        .frame(minHeight: 32)
+        .background(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(isEditing ? Theme.Surface.pressed : isHovering ? Theme.Surface.raised : Theme.Surface.well)
+        )
+        .islandHover { isHovering = $0 }
+        .contextMenu {
+            Button("Kopyala") { copy() }
+            Button("Düzenle") { notes.beginEditing(note) }
+            Divider()
+            Button("Sil") { notes.removeNote(note) }
+        }
+        .accessibilityElement(children: isEditing ? .contain : .ignore)
+        .accessibilityLabel(note.text)
+        .accessibilityAction(named: "Düzenle") { notes.beginEditing(note) }
+        .accessibilityAction(named: "Kopyala") { copy() }
+        .accessibilityAction(named: "Sil") { notes.removeNote(note) }
+    }
+
+    private func copy() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(note.text, forType: .string)
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = false }
+    }
+}
+
+private struct LinksColumn: View {
+    @EnvironmentObject private var vm: NotchViewModel
+    @EnvironmentObject private var notes: NotesStore
+    @EnvironmentObject private var browser: BrowserModel
+    @EnvironmentObject private var prefs: Preferences
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(notes.bookmarks) { bookmark in
+                    LinkRow(bookmark: bookmark) {
+                        vm.collapseNow()
+                        notes.open(bookmark)
+                    }
+                    .contextMenu {
+                        Button("Aç") {
+                            vm.collapseNow()
+                            notes.open(bookmark)
+                        }
+                        if prefs.isTabEnabled(.browser) {
+                            Button("Adada Aç") {
+                                browser.load(bookmark.urlString)
+                                vm.select(.browser)
                             }
                         }
+                        Divider()
+                        Button("Sil") { notes.removeBookmark(bookmark) }
                     }
-                    .animation(Motion.standard, value: notes.bookmarks.count)
+                    .transition(.opacity)
                 }
             }
+            .padding(.bottom, 8)
+            .animation(Motion.standard, value: notes.bookmarks.map(\.id))
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private func addNote() {
-        notes.addNote(notes.draftNote)
-        notes.draftNote = ""
-    }
+private struct LinkRow: View {
+    @EnvironmentObject private var notes: NotesStore
+    let bookmark: Bookmark
+    let open: () -> Void
+    @ViewState private var isHovering = false
 
-    private func addBookmark() {
-        notes.addBookmark(title: "", urlString: notes.draftLink)
-        notes.draftLink = ""
+    var body: some View {
+        HStack(spacing: 4) {
+            Button(action: open) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(bookmark.displayTitle).font(Theme.Text.body).foregroundStyle(Theme.Ink.primary).lineLimit(1)
+                    if let path = bookmark.displayPath {
+                        Text(path).font(Theme.Text.label).foregroundStyle(Theme.Ink.tertiary).lineLimit(1).truncationMode(.middle)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle())
+            if isHovering { IconButton(symbol: "xmark", label: "Bağlantıyı sil", size: 10, target: 24) { notes.removeBookmark(bookmark) } }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.Surface.raised).opacity(isHovering ? 1 : 0))
+        .islandHover { isHovering = $0 }
     }
 }
