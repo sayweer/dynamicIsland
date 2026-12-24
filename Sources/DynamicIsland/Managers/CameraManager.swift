@@ -10,6 +10,8 @@ final class CameraManager: ObservableObject {
     @Published private(set) var isRunning = false
     /// İzin var ama kullanılabilir kamera cihazı yok / input eklenemedi.
     @Published private(set) var unavailable = false
+    /// Unutulan ayna kendini kapattı; ışık saatlerce yanmasın.
+    @Published private(set) var timedOut = false
 
     // AVCaptureSession thread-safe ve tüm mutasyonları sessionQueue'da seri;
     // önizleme katmanı da main'de okur — bu yüzden aktör-izole değil.
@@ -18,15 +20,25 @@ final class CameraManager: ObservableObject {
     /// Ayna şu anda ekranda mı. İzin penceresi açıkken ada kapanabilir; izin sonradan
     /// verildiğinde görünmeyen bir ayna için kamera ışığı yanmamalı.
     private var wanted = false
+    private var timeout: DispatchWorkItem?
+    private static let limit: TimeInterval = 180
 
     func start() {
         wanted = true
+        timedOut = false
+        timeout?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.stop()
+            self?.timedOut = true
+        }
+        timeout = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.limit, execute: work)
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             authorized = true
             startSession()
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .video) { granted in
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.authorized = granted
@@ -55,11 +67,12 @@ final class CameraManager: ObservableObject {
             if currentDevice != device {
                 self.session.beginConfiguration()
                 self.session.inputs.forEach { self.session.removeInput($0) }
-                self.session.sessionPreset = .medium
+                // Aynanın işi ayrıntı göstermek; kamera desteklemiyorsa sıradan kalite.
                 if let input = try? AVCaptureDeviceInput(device: device),
                    self.session.canAddInput(input) {
                     self.session.addInput(input)
                 }
+                self.session.sessionPreset = self.session.canSetSessionPreset(.high) ? .high : .medium
                 self.session.commitConfiguration()
             }
             guard !self.session.inputs.isEmpty else {
@@ -81,6 +94,7 @@ final class CameraManager: ObservableObject {
 
     func stop() {
         wanted = false
+        timeout?.cancel()
         sessionQueue.async { [weak self] in
             guard let self else { return }
             if self.session.isRunning {

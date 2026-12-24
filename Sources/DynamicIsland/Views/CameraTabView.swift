@@ -1,71 +1,49 @@
 import SwiftUI
 
-/// Quick mirror using the built-in camera. Runs only while this tab is visible.
+/// Ayna: toplantıdan önce hızlı bir bakış. Kamera yalnız bu sekme görünürken çalışır.
 struct CameraTabView: View {
     @EnvironmentObject private var camera: CameraManager
+    /// Loş odada yüzü aydınlatan beyaz çerçeve.
+    @ViewState private var isLit = false
 
     var body: some View {
         Group {
             if camera.authorized == false {
-                cameraMessage(
-                    symbol: "video.slash.fill",
-                    title: "Kamera erişimi reddedildi",
-                    detail: "Gizlilik ve Güvenlik → Kamera bölümünden izin verebilirsiniz",
-                    actionTitle: "Sistem Ayarları'nı Aç"
+                EmptyState(
+                    mood: .sleepy, title: "Kamera erişimi kapalı", detail: "Gizlilik ve Güvenlik ayarlarından açabilirsiniz.",
+                    actionTitle: "Sistem Ayarları'nı aç"
                 ) { SystemSettingsPane.camera.open() }
             } else if camera.unavailable {
-                cameraMessage(
-                    symbol: "web.camera",
-                    title: "Kamera bulunamadı",
-                    detail: "Bağlı bir kamera cihazı algılanamadı",
-                    actionTitle: "Yeniden Dene"
+                EmptyState(
+                    mood: .sleepy, title: "Kamera bulunamadı", detail: "Bağlı bir kamera algılanamadı.", actionTitle: "Yeniden dene"
+                ) { camera.start() }
+            } else if camera.timedOut {
+                EmptyState(
+                    mood: .sleepy, title: "Ayna kapandı", detail: "Kamera ışığı boşuna yanmasın diye 3 dakika sonra kapanır.",
+                    actionTitle: "Yeniden aç"
                 ) { camera.start() }
             } else {
-                CameraPreview(session: camera.session)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-                    )
-                    .overlay {
-                        if !camera.isRunning {
-                            ProgressView()
-                                .controlSize(.small)
-                        }
-                    }
+                mirror
             }
         }
         .onAppear { camera.start() }
         .onDisappear { camera.stop() }
     }
 
-    private func cameraMessage(
-        symbol: String,
-        title: String,
-        detail: String,
-        actionTitle: String? = nil,
-        action: (() -> Void)? = nil
-    ) -> some View {
-        VStack(spacing: 8) {
-            Spacer()
-            Image(systemName: symbol)
-                .font(.system(size: 26))
-                .foregroundStyle(.white.opacity(0.3))
-            Text(title)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.white.opacity(0.6))
-            Text(detail)
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.35))
-                .multilineTextAlignment(.center)
-            if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
+    private var mirror: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return CameraPreview(session: camera.session)
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .clipShape(shape)
+            .overlay { if !camera.isRunning { ProgressView().controlSize(.small) } }
+            .padding(isLit ? 18 : 0)
+            .background(shape.fill(.white).opacity(isLit ? 1 : 0))
+            .overlay(alignment: .bottomTrailing) {
+                IconButton(symbol: isLit ? "sun.max.fill" : "sun.max", label: "Işık", size: 13, target: 32, ink: Theme.Ink.primary, isOn: true) {
+                    withAnimation(Motion.standard) { isLit.toggle() }
+                }
+                .padding(isLit ? 24 : 8)
             }
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
-        .islandCard()
+            .frame(maxWidth: .infinity)
     }
 }
