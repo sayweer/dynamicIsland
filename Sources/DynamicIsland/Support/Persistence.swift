@@ -25,6 +25,20 @@ enum Persistence {
         return dir
     }
 
+    static func exists(_ fileName: String) -> Bool {
+        FileManager.default.fileExists(atPath: appSupportURL.appendingPathComponent(fileName).path)
+    }
+
+    /// Bu kayıt daha önce bozulup yana alınmış mı? Öyleyse içindekiler "sahipsiz" sayılmaz.
+    static func wasQuarantined(_ fileName: String) -> Bool {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: appSupportURL.path)) ?? []
+        return names.contains { $0.hasPrefix(fileName + ".corrupt") }
+    }
+
+    /// Açılışta okunamamış dosyalar. Sağlam olabilirler; ilk kayıt üzerlerine yazmaz.
+    private static var unreadable: Set<String> = []
+    private static let lock = NSLock()
+
     static func load<T: Decodable>(_ type: T.Type, from fileName: String) -> T? {
         let url = appSupportURL.appendingPathComponent(fileName)
         // İlk açılışta dosya henüz yok — bu normal, sessizce nil dön.
@@ -36,6 +50,7 @@ enum Persistence {
             // Geçici okuma hatası (başka süreç tutuyor vb.): dosya sağlam olabilir,
             // karantinaya ALMA — aksi halde sağlam veriyi kaybederiz.
             log.error("\(fileName, privacy: .public) okunamadı (geçici): \(error.localizedDescription, privacy: .public)")
+            lock.withLock { _ = unreadable.insert(fileName) }
             return nil
         }
         do {
@@ -44,13 +59,17 @@ enum Persistence {
             // Decode hatası: veri gerçekten bozuk/uyumsuz. Yana taşıyoruz ki bir sonraki
             // save üzerine yazıp veriyi kalıcı silmesin, kurtarma şansı kalsın.
             log.error("\(fileName, privacy: .public) çözümlenemedi, karantinaya alınıyor: \(error.localizedDescription, privacy: .public)")
-            quarantine(url)
+            if !quarantine(url) { lock.withLock { _ = unreadable.insert(fileName) } }
             return nil
         }
     }
 
     static func save<T: Encodable>(_ value: T, to fileName: String) {
         let url = appSupportURL.appendingPathComponent(fileName)
+        if lock.withLock({ unreadable.contains(fileName) }) {
+            guard quarantine(url) else { return }
+            lock.withLock { _ = unreadable.remove(fileName) }
+        }
         do {
             let data = try JSONEncoder().encode(value)
             try data.write(to: url, options: .atomic)
@@ -59,12 +78,19 @@ enum Persistence {
         }
     }
 
-    /// Bozuk dosyayı `<isim>.corrupt` olarak yana taşır. İlk kurtarma kopyasını korur:
-    /// zaten bir `.corrupt` varsa üzerine yazmaz (o, gerçek veriyi taşıyan kopya olabilir;
-    /// yeni bozuk dosya nasılsa çözümlenemiyor, bir sonraki save onu geçersiz kılabilir).
-    private static func quarantine(_ url: URL) {
-        let backup = url.appendingPathExtension("corrupt")
-        guard !FileManager.default.fileExists(atPath: backup.path) else { return }
-        try? FileManager.default.moveItem(at: url, to: backup)
+    /// Dosyayı `<isim>.corrupt` olarak yana taşır. Önceki kurtarma kopyasının üzerine
+    /// yazılmaz; ikincisi zaman damgası alır.
+    private static func quarantine(_ url: URL) -> Bool {
+        var backup = url.appendingPathExtension("corrupt")
+        if FileManager.default.fileExists(atPath: backup.path) {
+            backup = url.appendingPathExtension("corrupt-\(Int(Date().timeIntervalSince1970))")
+        }
+        do {
+            try FileManager.default.moveItem(at: url, to: backup)
+            return true
+        } catch {
+            log.error("\(url.lastPathComponent, privacy: .public) yana alınamadı: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
     }
 }
