@@ -140,7 +140,7 @@ struct CollapsedView: View {
 struct EqualizerBars: View {
     var playing: Bool
     var tint: Color = .green
-    @State private var heights: [CGFloat] = [7, 12, 9]
+    @ViewState private var heights: [CGFloat] = [7, 12, 9]
 
     private let timer = Timer.publish(every: 0.28, on: .main, in: .common).autoconnect()
 

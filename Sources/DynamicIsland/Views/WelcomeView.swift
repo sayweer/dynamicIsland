@@ -8,7 +8,7 @@ struct WelcomeView: View {
     @EnvironmentObject private var prefs: Preferences
     let onStart: () -> Void
 
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
         VStack(spacing: 18) {

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// The file shelf: park files, drag them out, AirDrop them, open or remove them.
 struct ShelfView: View {
     @EnvironmentObject private var shelf: ShelfManager
-    @State private var isTargeted = false
+    @ViewState private var isTargeted = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
 
@@ -66,7 +66,7 @@ struct ShelfView: View {
 struct ShelfItemView: View {
     @EnvironmentObject private var shelf: ShelfManager
     let item: ShelfItem
-    @State private var hovering = false
+    @ViewState private var hovering = false
 
     var body: some View {
         VStack(spacing: 4) {

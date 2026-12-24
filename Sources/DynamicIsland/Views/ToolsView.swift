@@ -259,8 +259,8 @@ struct SystemMonitorCard: View {
 
 struct DaysLeftCard: View {
     @EnvironmentObject private var habits: HabitStore
-    @State private var newName = ""
-    @State private var newDate = Date()
+    @ViewState private var newName = ""
+    @ViewState private var newDate = Date()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

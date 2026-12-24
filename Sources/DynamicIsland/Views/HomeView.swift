@@ -24,7 +24,7 @@ struct HomeView: View {
 struct MusicCard: View {
     @EnvironmentObject private var music: MusicManager
     @EnvironmentObject private var prefs: Preferences
-    @State private var dragFraction: Double?
+    @ViewState private var dragFraction: Double?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -203,7 +203,7 @@ struct MusicCard: View {
 struct AirDropZone: View {
     @EnvironmentObject private var shelf: ShelfManager
     @EnvironmentObject private var prefs: Preferences
-    @State private var isTargeted = false
+    @ViewState private var isTargeted = false
 
     var body: some View {
         VStack(spacing: 6) {
@@ -243,7 +243,7 @@ struct ShelfDropZone: View {
     @EnvironmentObject private var vm: NotchViewModel
     @EnvironmentObject private var shelf: ShelfManager
     @EnvironmentObject private var prefs: Preferences
-    @State private var isTargeted = false
+    @ViewState private var isTargeted = false
 
     var body: some View {
         VStack(spacing: 6) {

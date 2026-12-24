@@ -32,7 +32,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 /// Modern, sidebar'lı ayarlar penceresi.
 struct SettingsView: View {
     @EnvironmentObject private var prefs: Preferences
-    @State private var section: SettingsSection = .general
+    @ViewState private var section: SettingsSection = .general
 
     var body: some View {
         HStack(spacing: 0) {
@@ -116,8 +116,8 @@ struct SettingsView: View {
 
 private struct GeneralSettings: View {
     @EnvironmentObject private var prefs: Preferences
-    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @State private var loginError: String?
+    @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @ViewState private var loginError: String?
 
     var body: some View {
         SettingsCard("Başlangıç") {
@@ -328,8 +328,8 @@ private struct DataSettings: View {
     @EnvironmentObject private var prefs: Preferences
     @EnvironmentObject private var shelf: ShelfManager
     @EnvironmentObject private var clipboard: ClipboardManager
-    @State private var confirmClearClipboard = false
-    @State private var confirmClearShelf = false
+    @ViewState private var confirmClearClipboard = false
+    @ViewState private var confirmClearShelf = false
 
     var body: some View {
         SettingsCard("Pano Geçmişi") {

@@ -6,10 +6,10 @@ struct NotesTabView: View {
     @EnvironmentObject private var browser: BrowserModel
     @EnvironmentObject private var vm: NotchViewModel
 
-    @State private var newNote = ""
-    @State private var newBookmark = ""
-    @State private var editingNoteID: UUID?
-    @State private var editingText = ""
+    @ViewState private var newNote = ""
+    @ViewState private var newBookmark = ""
+    @ViewState private var editingNoteID: UUID?
+    @ViewState private var editingText = ""
     @FocusState private var editFocused: Bool
 
     var body: some View {

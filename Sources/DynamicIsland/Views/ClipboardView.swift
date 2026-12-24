@@ -4,7 +4,7 @@ import ImageIO
 /// Clipboard history: the last 20 copied items, tap any of them to copy again.
 struct ClipboardView: View {
     @EnvironmentObject private var clipboard: ClipboardManager
-    @State private var copiedID: UUID?
+    @ViewState private var copiedID: UUID?
 
     var body: some View {
         VStack(spacing: 8) {
@@ -71,8 +71,8 @@ private struct ClipboardRow: View {
     let copied: Bool
     let onCopy: () -> Void
     let onDelete: () -> Void
-    @State private var hovering = false
-    @State private var thumbnail: NSImage?
+    @ViewState private var hovering = false
+    @ViewState private var thumbnail: NSImage?
 
     /// Küçük resimler yol başına bir kez yüklenip önbelleğe alınır; her satır
     /// yeniden çiziminde disk okumayı önler. ~128px'e küçültülür ve sayı sınırlıdır,

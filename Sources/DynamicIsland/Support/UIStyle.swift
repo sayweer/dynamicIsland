@@ -26,7 +26,7 @@ struct ConfirmingButton: View {
     var tint: Color = .white.opacity(0.5)
     let action: () -> Void
 
-    @State private var armed = false
+    @ViewState private var armed = false
 
     var body: some View {
         Button {
@@ -59,7 +59,7 @@ struct IslandButtonStyle: ButtonStyle {
 
     private struct IslandButtonBody: View {
         let configuration: Configuration
-        @State private var hovering = false
+        @ViewState private var hovering = false
 
         var body: some View {
             configuration.label
