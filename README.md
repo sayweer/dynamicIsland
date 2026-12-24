@@ -1,100 +1,100 @@
-# Dynamic Island for Mac 🏝️
+<p align="center"><img src="docs/hero.png" alt="Dynamic Island for Mac" width="720"></p>
 
-**MacBook çentiğini (notch) iPhone'daki Dynamic Island gibi etkileşimli bir merkeze dönüştüren ücretsiz ve açık kaynak macOS uygulaması.**
+# Dynamic Island for Mac
 
-NotchBox gibi ücretli uygulamalara açık kaynak bir alternatif: tüm "Pro" özellikler ücretsiz, üstüne **son 20 pano öğesini saklayan pano geçmişi** eklendi. Reklam yok, pop-up yok, abonelik yok.
+**MacBook çentiğini iPhone'daki Dynamic Island gibi yaşayan bir yere dönüştüren ücretsiz ve açık kaynak macOS uygulaması.**
 
-> A free, open-source Dynamic Island for the Mac notch — file shelf, AirDrop drop zone,
-> music controls, clipboard history (last 20 items), pomodoro, calendar, camera mirror,
-> mini browser and more. MIT licensed.
+Boşken çentiğin yanında uyuyan küçük bir karakter var. Müzik başlayınca dokunaçları ekolayzır olur, süre işlerken tek tek kısalır, dosya sürükleyince ona uzanır. Reklam yok, abonelik yok, hesap yok.
 
-## Özellikler
+> A free, open-source Dynamic Island for the Mac notch: live music, timers and meetings, a file
+> shelf with AirDrop, searchable clipboard history, notes and a camera mirror. MIT licensed.
+
+## Neler yapar
+
+**Kapalıyken** yalnız bir şey olduğunda büyür:
 
 | | |
 |---|---|
-| 📋 **Pano Geçmişi** | Kopyaladığınız **son 20 öğe** (metin, bağlantı, dosya, görsel) saklanır; tek tıkla yeniden kopyalanır. Parola yöneticilerinden gelen gizli içerik kaydedilmez. |
-| 🗂️ **Dosya Rafı** | Dosyaları çentiğe sürükleyip bırakın, geçici olarak parklansın; gerektiğinde dışarı sürükleyin. Kopyalar App Support'ta tutulur — orijinal taşınsa bile raf çalışır. |
-| 📡 **AirDrop** | Dosyayı çentikteki AirDrop bölgesine bırakın, paylaşım paneli anında açılır. |
-| 🎵 **Müzik** | Apple Music ve Spotify (native uygulama **ve** tarayıcı/web player): albüm kapağı, ilerleme çubuğu, önceki/oynat/sonraki, ritim animasyonu. Kapalı moddayken çentiğin yanında mini EQ. |
-| 🍅 **Pomodoro** | Ayarlanabilir odak/mola süreleri, tur sayacı; çalışırken kapalı modda geri sayım görünür. |
-| ⏱️ **Geri Sayım & Kronometre** | Hızlı zamanlayıcılar, bitince ses + haptik geri bildirim. |
-| 📅 **Takvim & Anımsatıcılar** | Önümüzdeki 7 günün etkinlikleri ve bekleyen anımsatıcılar; çentikten tamamlayın. |
-| 🪞 **Kamera Aynası** | Toplantı öncesi hızlı görünüş kontrolü — sekme kapanınca kamera kapanır. |
-| 🌐 **Mini Tarayıcı** | Pencere değiştirmeden çentik içinde arama/gezinme (WKWebView). |
-| 📝 **Notlar & Yer İmleri** | Hızlı not alma, bağlantı kaydetme. |
-| 💧 **Su Takibi** | Günlük bardak sayacı, gece yarısı otomatik sıfırlanır. |
-| 🔢 **Sayaç & Kalan Günler** | Genel amaçlı sayaç + önemli tarihlere geri sayım. |
-| 📊 **Sistem Monitörü** | CPU, RAM, pil; kapalı modda pil yüzdesi, genişlemiş modda ağ hızı. |
-| 🚀 **Uygulama Kısayolları** | Favori uygulamalarınızı çentikten tek tıkla başlatın. |
-| ⚙️ **Sistem Entegrasyonu** | Oturum açılışında başlatma, Dock'ta görünmez (menü çubuğu uygulaması), hover/tıklama ile açılma seçeneği, ESC ile kapatma, haptik geri bildirim. |
-| 🎨 **Kişiselleştirme** | 6 vurgu rengi, panel boyutu (3 hazır + **özel genişlik/yükseklik**), köşe yuvarlaklığı, animasyon hızı, kapalı mod sol/sağ bölge içeriği (saat/tarih/pil/ağ hızı), açılma-kapanma gecikmeleri, ekolayzır ve haptik aç/kapa, kullanılmayan sekmeleri gizleme. |
+| Müzik | Apple Music, Spotify ve tarayıcıda çalan her şey. İzin istemez. Şarkı değişince adı çentiğin yanında birkaç saniye yazar. |
+| Süre | Kalan süre çentikte işler; bitince küçük bir kart düşer: +5 dk, molaya geç, odağa başla. |
+| Toplantı | 10 dakika kala haber verir, 1 dakika kala katılma kartı çıkarır (Meet, Zoom, Teams, Webex, FaceTime). |
+| Şarj | Fiş takılınca ve pil %20, %10, %5'e inince. |
 
-Çentiği olmayan Mac'lerde (iMac, Mac mini, eski MacBook'lar) üst-ortada **simüle bir ada** çizilir — tüm özellikler aynen çalışır.
+**Açıkken** beş sekme:
+
+| | |
+|---|---|
+| Şimdi | Çalan parça, sıradaki etkinlik, işleyen süre, son kopyalanan ve uygulama kısayolları. |
+| Raf | Dosya, görsel, bağlantı ya da metin bırakın; tek tek veya topluca geri sürükleyin, AirDrop'layın. Raf dosyanın kendisini gösterir, gizli bir kopyasını değil. |
+| Pano | Arama, sabitleme, klavyeyle seçme, görsel önizleme. Birlikte kopyalanan dosyalar tek kayıttır. |
+| Zaman | Odak turları, geri sayım, kronometre; yanında takvim, anımsatıcılar ve beklenen günler. |
+| Notlar | Yazıp ↩. Yalnız bağlantı yapıştırırsanız yer imi olur. Yarım kalan yazı kaybolmaz. |
+
+Ayrıca ayna (yalnız siz açınca çalışan kamera) ve isteğe bağlı modüller: mini tarayıcı, su takibi, sayaç, sistem monitörü.
+
+Çentiği olmayan ekranlarda menü çubuğunun ortasında kısa bir ada çizilir.
 
 ## Kurulum
 
-Xcode gerekmez — Command Line Tools yeterli (`xcode-select --install`).
+macOS 13 ve üzeri. Xcode gerekmez, Command Line Tools yeterli (`xcode-select --install`).
 
 ```bash
-git clone <repo-url> dynamicIsland
+git clone https://github.com/sayweer/dynamicIsland.git
 cd dynamicIsland
 ./build-app.sh --run
 ```
 
-Script `build/DynamicIsland.app` üretir ve başlatır. Kalıcı kullanım için `.app`'i `/Applications` klasörüne taşıyın (oturum açılışında başlatma özelliği için önerilir).
+Betik `build/DynamicIsland.app` üretir ve başlatır; çalışan eski bir kopya varsa kapanır. Kalıcı kullanım ve oturum açılışında başlatma için uygulamayı `/Applications` klasörüne taşıyın.
 
-### İzinler
-
-Özellikler ilk kullanımda ilgili izni ister; tümü isteğe bağlıdır:
-
-- **Otomasyon (Apple Events)** — müzik için (Apple Music / Spotify; web player kullanıyorsanız Chrome/Safari için de sorulur)
-- **Takvimler & Anımsatıcılar** — takvim sekmesi için
-- **Kamera** — ayna sekmesi için
-
-Uygulama hiçbir veri toplamaz, ağa yalnızca Spotify albüm kapağı indirmek ve mini tarayıcı için çıkar.
+Güncellemek için `git pull && ./build-app.sh --run`. Uygulama geçici (ad-hoc) imzalandığından macOS, verdiğiniz izinleri yeni derlemede yeniden sorabilir.
 
 ## Kullanım
 
-- **Genişlet:** İmleci çentiğe getirin (veya tıklayın — Ayarlar'dan seçilebilir)
-- **Dosya parkla:** Herhangi bir dosyayı çentiğe sürükleyin — raf otomatik açılır
-- **AirDrop:** Dosyayı Ana Sayfa'daki AirDrop bölgesine bırakın
-- **Pano:** Pano sekmesinde herhangi bir öğeye tıklayın → yeniden kopyalanır
-- **Kapat:** İmleci uzaklaştırın, dışarı tıklayın veya ESC'ye basın
-- **Menü çubuğu:** ✨ simgesinden ayarlar ve çıkış
-- **Ayarlar:** Modern sidebar'lı pencere — Genel / Görünüm / Modüller / Veriler / Hakkında
+| | |
+|---|---|
+| Aç | İmleci çentikte bekletin, tıklayın, iki parmakla aşağı kaydırın ya da <kbd>⌃⌥I</kbd> |
+| Panoyu aç | <kbd>⌃⌥V</kbd>, sonra yazarak ara, oklarla gez, <kbd>↩</kbd> ile kopyala (<kbd>⇧↩</kbd> düz metin, <kbd>⌘P</kbd> sabitle) |
+| Kapat | <kbd>esc</kbd>, dışarı tıklama ya da iki parmakla yukarı kaydırma |
+| Açık tut | Sağ üstteki iğne |
+| Dosya bırak | Çentiğe sürükleyin: solda raf, sağda AirDrop |
+| Parça değiştir | Müzik çalarken kapalı adada yana kaydırın |
+
+Kısayollar, boşken görünen içerik, vurgu rengi ve canlı etkinlikler Ayarlar'dan değişir. Tam ekran uygulamalarda ada kendini yalnız çentiğe indirir.
+
+## Gizlilik
+
+- Hiçbir veri toplanmaz. Uygulama ağa yalnız mini tarayıcı açıksa ve uyumluluk modunda kapak resmi indirirken çıkar.
+- Pano geçmişi `~/Library/Application Support/DynamicIsland` içinde, şifrelenmemiş bir dosyada durur. Parola yöneticilerinin gizli işaretlediği içerik alınmaz; süre sonu, duraklatma ve uygulama hariç tutma vardır. Modül kapalıyken pano hiç okunmaz.
+- İzinler (takvim, anımsatıcı, kamera, bildirim) yalnız ilgili özelliği ilk kullandığınızda sorulur ve hepsi isteğe bağlıdır.
 
 ## Mimari
 
-Saf Swift + SwiftUI + AppKit, sıfır harici bağımlılık. SwiftPM executable hedefi;
-`build-app.sh` bundle'ı elle kurup ad-hoc imzalar.
+Swift, SwiftUI ve AppKit; harici bağımlılık yok.
 
 ```
-Sources/DynamicIsland/
-├── App.swift                  # @main giriş noktası (accessory app)
-├── AppDelegate.swift          # Manager'ların sahibi, status item, ESC + tık monitörleri
-├── NotchWindow.swift          # Şeffaf, kenarlıksız, her zaman üstte NSPanel
-├── NotchViewModel.swift       # Genişleme/daraltma durum makinesi
-├── Managers/                  # Pano, raf, müzik, takvim, kamera, ağ, sistem, zamanlayıcı…
-├── Views/                     # CollapsedView, ExpandedView + 9 sekme + Ayarlar
-└── Support/                   # Preferences, geometri, kalıcılık, drop yardımcıları
+Sources/
+├── DynamicIsland/
+│   ├── Island/      Hâl makinesi, boyut hesabı, pencere, imleç niyeti, canlı etkinlik seçimi
+│   ├── Brand/       Logonun vektör geometrisi ve canlı karakter
+│   ├── Managers/    Müzik, zamanlayıcı, ajanda, pano, raf, notlar, güç
+│   ├── Views/       Kapalı ada, kartlar, sekmeler, ayarlar
+│   └── Support/     Tema, hareket, denetimler, kısayollar, tercihler
+└── NowPlayingBridge/  Müzik bilgisini okuyan küçük kitaplık
+Tests/               Arayüzden bağımsız mantığın testleri
 ```
 
-Önemli teknik noktalar:
+Bilinmesi işe yarayan kararlar:
 
-- Pencere her zaman genişlemiş boyuttadır; hit-test yalnızca ada şekliyle sınırlıdır, böylece
-  şeffaf alanlar (menü çubuğu dahil) alttaki pencerelere tıklamayı geçirir.
-- Hover, ekran-koordinatlı global `mouseMoved` monitörüyle algılanır — SwiftUI `.onHover`
-  arka planda çalışan (accessory) bir uygulamaya, başka uygulama önplandayken olay teslim etmez.
-- Çentik geometrisi `NSScreen.auxiliaryTopLeftArea/safeAreaInsets` ile hesaplanır.
-- Müzik, **yalnızca zaten çalışan** uygulamalara Apple Events gönderir (uygulama başlatmaz);
-  native Spotify yoksa tarayıcıdaki Spotify web player'ı sekme başlığından algılar.
-- Pano izleyici `changeCount` poll eder (0.5 sn); kendi yazdıklarını yeniden yakalamaz.
+- Pencere her zaman en büyük hâlin boyutundadır; yalnız içindeki şekil değişir. Çizim, tıklama alanı ve imleç bölgesi aynı hesaptan (`IslandLayout`) okunur.
+- Açma niyeti tek kaynaktan, genel `mouseMoved` olaylarından anlaşılır. SwiftUI `.onHover`, başka uygulama öndeyken bu panele olay teslim etmez.
+- macOS 15.4'ten beri "şu an çalan" bilgisi sıradan uygulamalara boş döner. `NowPlayingBridge`, Apple imzalı `/usr/bin/perl` sürecine yüklenerek bu bilgiyi okur. Özel bir çatıya dayanır; çalışmazsa Ayarlar'daki uyumluluk modu AppleScript'e geçer.
+- `@State` yerine `@ViewState` kullanılır: macOS 27 SDK'sında `State` bir makrodur ve eklentisi yalnız Xcode ile gelir.
 
-## Uygulama İkonu
-
-İkon programatik üretilir: `swift scripts/make-icon.swift çıktı.png` 1024px master PNG çizer;
-`sips` + `iconutil` ile `AppBundle/AppIcon.icns` derlenir (depoya dahildir).
+```bash
+./scripts/test.sh        # birim testleri
+./scripts/make-icon.sh   # uygulama ikonunu logodan yeniden üretir
+```
 
 ## Lisans
 
-[MIT](LICENSE) — dilediğiniz gibi kullanın, katkılara açıktır.
+[MIT](LICENSE)
