@@ -30,6 +30,10 @@ final class HabitStore: ObservableObject {
     @Published var counterValue: Int = 0 { didSet { persist() } }
     @Published var events: [DaysLeftEvent] = [] { didSet { persist() } }
 
+    /// Yarım kalan yeni gün; ada kapanınca kaybolmaz.
+    @Published var draftName = ""
+    @Published var draftDate = Date()
+
     private var waterDay: String = HabitStore.todayKey()
     private var loading = true
 
@@ -38,6 +42,10 @@ final class HabitStore: ObservableObject {
             waterGoal = max(state.waterGoal, 1)
             counterValue = state.counterValue
             events = state.events
+            // Bugün sıfırlanmış olsa da dünkü bardaklar suyun gerçekten kullanıldığını gösterir.
+            Preferences.shared.adoptCards(
+                (state.waterCount > 0 || state.waterGoal != 8 ? [.water] : []) + (state.counterValue != 0 ? [.counter] : [])
+            )
             // Water resets every day.
             if state.waterDay == Self.todayKey() {
                 waterCount = state.waterCount
@@ -46,7 +54,6 @@ final class HabitStore: ObservableObject {
             }
         }
         loading = false
-        persist()
     }
 
     func drinkWater() {
@@ -59,16 +66,27 @@ final class HabitStore: ObservableObject {
         waterCount = max(waterCount - 1, 0)
     }
 
-    func addEvent(name: String, date: Date) {
-        events.append(DaysLeftEvent(id: UUID(), name: name, date: date))
-        events.sort { $0.date < $1.date }
+    /// Yaklaşan günler önde, geçmişler en sonda.
+    var sortedEvents: [DaysLeftEvent] {
+        events.sorted { ($0.daysLeft < 0 ? 1 : 0, abs($0.daysLeft)) < ($1.daysLeft < 0 ? 1 : 0, abs($1.daysLeft)) }
+    }
+
+    var canCommitDraft: Bool { !draftName.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    func commitDraft() {
+        guard canCommitDraft else { return }
+        events.append(DaysLeftEvent(id: UUID(), name: draftName.trimmingCharacters(in: .whitespaces), date: draftDate))
+        draftName = ""
+        draftDate = Date()
     }
 
     func removeEvent(_ event: DaysLeftEvent) {
-        events.removeAll { $0.id == event.id }
+        guard let index = events.firstIndex(of: event) else { return }
+        events.remove(at: index)
+        UndoCenter.shared.offer("“\(event.name)” silindi", undo: { [weak self] in self?.events.restore(event, at: index) })
     }
 
-    /// Gün devri görüntüleme yolunda da çağrılır (WaterCard.onAppear): uygulama
+    /// Gün devri görüntüleme yolunda da çağrılır (kart görünürken): uygulama
     /// gece yarısını açık geçirirse dünkü sayaç butona basılana dek görünmesin.
     func rolloverIfNeeded() {
         let today = Self.todayKey()
