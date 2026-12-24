@@ -41,7 +41,7 @@ struct MusicCard: View {
                             .foregroundStyle(.white.opacity(0.55))
                             .lineLimit(1)
                         Spacer(minLength: 0)
-                        Text(playing.source.rawValue)
+                        Text(playing.appName)
                             .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.35))
                     }
@@ -49,10 +49,10 @@ struct MusicCard: View {
                 }
                 progressBar(playing)
                 controls
-                if playing.isWeb && music.webJSPermissionMissing {
+                if music.issue == .browserJavaScriptDisabled {
                     permissionHint
                 }
-            } else if music.automationDenied {
+            } else if music.issue == .automationDenied {
                 // Otomasyon izni reddedilmiş: müzik çalıyor olsa bile okuyamayız.
                 // "Müzik çalmıyor" demek yanıltıcı olur; kurtarma yolunu göster.
                 VStack(spacing: 8) {
@@ -112,7 +112,7 @@ struct MusicCard: View {
     @ViewBuilder
     private var artworkView: some View {
         if let artwork = music.artwork {
-            Image(nsImage: artwork)
+            Image(nsImage: artwork.image)
                 .resizable()
                 .scaledToFill()
                 .frame(width: 84, height: 84)
@@ -130,42 +130,42 @@ struct MusicCard: View {
     }
 
     private func progressBar(_ playing: NowPlaying) -> some View {
-        // Web Spotify'da süre yalnızca Chrome/Safari "Allow JavaScript from Apple Events" açıkken
-        // okunabiliyor; duration <= 0 bunun kapalı olduğu anlamına gelir — o durumda çubuğu
-        // yanıltıcı "0:00" yerine devre dışı gösteriyoruz.
-        let canSeek = playing.duration > 0
-        let liveFraction = dragFraction ?? (canSeek ? min(playing.position / playing.duration, 1) : 0)
-        return VStack(spacing: 3) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.12))
-                    Capsule()
-                        .fill(prefs.accentColor)
-                        .frame(width: geo.size.width * liveFraction)
+        // Konum saatten hesaplanır; çubuk yoklama beklemeden saniye saniye ilerler.
+        // Süre bilinmiyorsa (canlı yayın) yanıltıcı "0:00" yerine boş çubuk gösterilir.
+        TimelineView(.periodic(from: playing.capturedAt, by: playing.isPlaying ? 0.5 : 60)) { context in
+            let fraction = dragFraction ?? playing.fraction(at: context.date)
+            VStack(spacing: 3) {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.12))
+                        Capsule()
+                            .fill(prefs.accentColor)
+                            .frame(width: geo.size.width * fraction)
+                    }
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard playing.canSeek, geo.size.width > 0 else { return }
+                                dragFraction = min(max(value.location.x / geo.size.width, 0), 1)
+                            }
+                            .onEnded { value in
+                                guard playing.canSeek, geo.size.width > 0 else { return }
+                                music.seek(toFraction: min(max(value.location.x / geo.size.width, 0), 1))
+                                dragFraction = nil
+                            }
+                    )
                 }
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            guard canSeek, geo.size.width > 0 else { return }
-                            dragFraction = min(max(value.location.x / geo.size.width, 0), 1)
-                        }
-                        .onEnded { value in
-                            guard canSeek, geo.size.width > 0 else { return }
-                            music.seek(toFraction: min(max(value.location.x / geo.size.width, 0), 1))
-                            dragFraction = nil
-                        }
-                )
-            }
-            .frame(height: 3)
-            if canSeek {
-                HStack {
-                    Text(TimerCenter.format(playing.position))
-                    Spacer()
-                    Text(TimerCenter.format(playing.duration))
+                .frame(height: 3)
+                if playing.canSeek {
+                    HStack {
+                        Text(TimerCenter.format(fraction * playing.duration))
+                        Spacer()
+                        Text(TimerCenter.format(playing.duration))
+                    }
+                    .font(.system(size: 9).monospacedDigit())
+                    .foregroundStyle(.white.opacity(0.4))
                 }
-                .font(.system(size: 9).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.4))
             }
         }
     }

@@ -75,7 +75,7 @@ struct CollapsedView: View {
     private var musicMini: some View {
         HStack(spacing: 5) {
             if let artwork = music.artwork {
-                Image(nsImage: artwork)
+                Image(nsImage: artwork.image)
                     .resizable()
                     .scaledToFill()
                     .frame(width: 17, height: 17)

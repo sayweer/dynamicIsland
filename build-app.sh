@@ -13,12 +13,15 @@ BIN=".build/release/DynamicIsland"
 
 echo "▸ Bundle oluşturuluyor: $APP"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN" "$APP/Contents/MacOS/DynamicIsland"
+# Uygulamaya bağlanmaz; müzik bilgisini okumak için /usr/bin/perl'e yüklenir.
+cp "$(dirname "$BIN")/libNowPlayingBridge.dylib" "$APP/Contents/Frameworks/"
 cp AppBundle/Info.plist "$APP/Contents/Info.plist"
 cp AppBundle/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 echo "▸ Ad-hoc imzalanıyor…"
+codesign --force --sign - "$APP/Contents/Frameworks/libNowPlayingBridge.dylib"
 codesign --force --sign - "$APP"
 
 echo "✓ Hazır: $APP"

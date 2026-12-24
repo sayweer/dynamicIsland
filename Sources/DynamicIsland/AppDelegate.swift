@@ -118,11 +118,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.network.setActive(expanded || right == .network)
             }
             .store(in: &cancellables)
-        // Panel açıldığında müziği hemen tazele (boşta 6s poll gecikmesini atla).
-        viewModel.$isExpanded
-            .filter { $0 }
-            .sink { [weak self] _ in self?.music.refresh() }
-            .store(in: &cancellables)
     }
 
     // MARK: - Status item

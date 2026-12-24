@@ -1,54 +1,40 @@
 import AppKit
-import Combine
 import CoreGraphics
 import os
 
-struct NowPlaying: Equatable {
-    enum Source: String {
-        case appleMusic = "Apple Music"
-        case spotify = "Spotify"
+/// Yedek oynatıcı yolu: sistem köprüsü kullanılamadığında Apple Music, Spotify ve
+/// tarayıcıdaki Spotify'ı Apple Events ile yoklar. Otomasyon izni istediği için yalnızca
+/// köprü devre dışı kaldığında ya da kullanıcı uyumluluk kipini açtığında başlatılır.
+/// Yalnız zaten çalışan uygulamalara seslenir; hiçbir uygulamayı başlatmaz.
+@MainActor
+final class AppleScriptPlayer: PlayerSource {
+    enum Issue { case automationDenied, browserJavaScriptDisabled }
+
+    var onTrack: ((NowPlaying?, String) -> Void)?
+    var onArtwork: ((Artwork) -> Void)?
+    var onIssue: ((Issue?) -> Void)?
+
+    private enum Player { case appleMusic, spotify }
+
+    private struct Reading {
+        var track: NowPlaying
+        var player: Player
+        /// Tarayıcıdaki Spotify: AppleScript oynatma komutları uygulanmaz.
+        var isWeb = false
     }
 
-    var source: Source
-    var title: String
-    var artist: String
-    var isPlaying: Bool
-    var duration: Double
-    var position: Double
-    /// Tarayıcıdaki (Chrome/Safari) Spotify web player'dan geliyorsa true —
-    /// native uygulama olmadığı için AppleScript kontrolleri (playpause vb.) uygulanmaz.
-    var isWeb = false
-
-    var trackKey: String { "\(source.rawValue)|\(title)|\(artist)" }
-}
-
-/// Now-playing info + controls for Apple Music and Spotify via Apple Events.
-/// Only talks to apps that are already running so it never launches them.
-@MainActor
-final class MusicManager: ObservableObject {
-    @Published private(set) var nowPlaying: NowPlaying?
-    @Published private(set) var artwork: NSImage?
-    /// Web Spotify çalıyor ama tarayıcıda "Apple Events'ten JavaScript'e izin ver"
-    /// kapalı → süre/ilerleme okunamıyor, seek çalışmıyor. UI kullanıcıyı bilgilendirir.
-    @Published private(set) var webJSPermissionMissing = false
-    /// Otomasyon (Apple Events) izni reddedildi (-1743): oynatıcı çalışıyor olsa
-    /// bile durumu okuyamayız. UI yanıltıcı "müzik çalmıyor" yerine izin
-    /// yönlendirmesi gösterir.
-    @Published private(set) var automationDenied = false
-
+    private var current: Reading?
     private var timer: Timer?
-    /// Reentrancy koruması: bir poll turu aralıktan uzun sürerse (ör. çok sekmeli
-    /// Chrome taraması) kuyruğa yenisi eklenmez — Apple Events seli birikmez.
+    /// Reentrancy koruması: bir tur aralıktan uzun sürerse (ör. çok sekmeli Chrome
+    /// taraması) kuyruğa yenisi eklenmez, Apple Events seli birikmez.
     private var pollInFlight = false
     private var lastArtworkKey = ""
     private let scriptQueue = DispatchQueue(label: "dynamicisland.music", qos: .utility)
-    private let artworkCache = NSCache<NSString, NSImage>()
-    /// Web Spotify duraklatıldığında (sekme başlığı yalnız "Spotify" olur) son
-    /// bilinen parçayı duraklatılmış göstermek için saklanır.
+    /// Web Spotify duraklatıldığında (sekme başlığı yalnız "Spotify" olur) son bilinen
+    /// parçayı duraklatılmış göstermek için saklanır.
     private var lastWebTrack: NowPlaying?
-    // Native seek sonrası, seek'ten ÖNCE başlamış poll'un bayat pozisyonunu yok say.
-    // Zaman yerine kuşak (generation) kullanıyoruz: yavaş AppleScript poll'ları
-    // sabit bir zaman penceresini aşabildiğinden zaman-tabanlı bastırma güvenilmez.
+    // Seek'ten önce başlamış turun bayat konumunu yok saymak için kuşak numarası:
+    // yavaş turlar sabit bir zaman penceresini aşabildiğinden süreye güvenilmez.
     private var seekGeneration = 0
     private var lastSeek: (trackKey: String, position: Double, generation: Int)?
     nonisolated private static let log = Logger(subsystem: "com.opensource.DynamicIsland", category: "Music")
@@ -64,14 +50,20 @@ final class MusicManager: ObservableObject {
     nonisolated private static let chromeBundleID = "com.google.Chrome"
     nonisolated private static let safariBundleID = "com.apple.Safari"
 
-    init() {
-        artworkCache.countLimit = 32
+    func start() {
+        guard timer == nil else { return }
         scheduleTimer(interval: activeInterval)
         poll()
     }
 
-    /// Panel açıldığında anında taze durum için dışarıdan tetiklenebilir.
-    func refresh() { poll() }
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        current = nil
+        lastArtworkKey = ""
+        lastWebTrack = nil
+        onIssue?(nil)
+    }
 
     deinit { timer?.invalidate() }
 
@@ -88,7 +80,7 @@ final class MusicManager: ObservableObject {
     /// Yokla aralığını çalan-parça durumuna göre uyarlar (aktif → 1.5s, boşta → 6s).
     private func applyPollInterval(active: Bool) {
         let desired = active ? activeInterval : idleInterval
-        guard desired != pollInterval else { return }
+        guard timer != nil, desired != pollInterval else { return }
         scheduleTimer(interval: desired)
     }
 
@@ -103,13 +95,8 @@ final class MusicManager: ObservableObject {
         let chromeRunning = !spotifyRunning && Self.isRunning(Self.chromeBundleID)
         let safariRunning = !spotifyRunning && Self.isRunning(Self.safariBundleID)
         guard spotifyRunning || musicRunning || chromeRunning || safariRunning else {
-            if nowPlaying != nil {
-                nowPlaying = nil
-                artwork = nil
-                lastArtworkKey = ""
-            }
-            webJSPermissionMissing = false
-            automationDenied = false
+            publish(nil, artworkURL: nil)
+            onIssue?(nil)
             lastWebTrack = nil
             applyPollInterval(active: false)
             return
@@ -121,8 +108,8 @@ final class MusicManager: ObservableObject {
         let startGen = seekGeneration
         scriptQueue.async { [weak self] in
             Self.sawAutomationDenied = false
-            var spotify: NowPlaying?
-            var music: NowPlaying?
+            var spotify: Reading?
+            var music: Reading?
             var spotifyArtURL: String?
 
             if spotifyRunning {
@@ -136,14 +123,7 @@ final class MusicManager: ObservableObject {
                     """
                 )
                 if let parts = Self.split(result), parts.count >= 6 {
-                    spotify = NowPlaying(
-                        source: .spotify,
-                        title: parts[1],
-                        artist: parts[2],
-                        isPlaying: parts[0] == "playing",
-                        duration: Double(parts[3]) ?? 0,
-                        position: Double(parts[4]) ?? 0
-                    )
+                    spotify = Reading(track: Self.track(from: parts, app: "Spotify", bundle: Self.spotifyBundleID), player: .spotify)
                     spotifyArtURL = parts[5]
                 }
             }
@@ -162,14 +142,7 @@ final class MusicManager: ObservableObject {
                     """
                 )
                 if let parts = Self.split(result), parts.count >= 5 {
-                    music = NowPlaying(
-                        source: .appleMusic,
-                        title: parts[1],
-                        artist: parts[2],
-                        isPlaying: parts[0] == "playing",
-                        duration: Double(parts[3]) ?? 0,
-                        position: Double(parts[4]) ?? 0
-                    )
+                    music = Reading(track: Self.track(from: parts, app: "Apple Music", bundle: Self.musicBundleID), player: .appleMusic)
                 }
             }
 
@@ -185,7 +158,7 @@ final class MusicManager: ObservableObject {
                     // kapalıysa runBrowserJS nil döner → izin eksik olarak işaretle.
                     if let raw = Self.runBrowserJS(Self.playbackTimeJS),
                        let sep = raw.range(of: "|~|") {
-                        w.position = Self.parseTimecode(String(raw[raw.startIndex..<sep.lowerBound])) ?? 0
+                        w.elapsed = Self.parseTimecode(String(raw[raw.startIndex..<sep.lowerBound])) ?? 0
                         w.duration = Self.parseTimecode(String(raw[sep.upperBound...])) ?? 0
                     } else {
                         webJSMissing = true
@@ -204,8 +177,8 @@ final class MusicManager: ObservableObject {
             }
 
             // Prefer whichever player is actively playing; otherwise show any paused track.
-            let candidates = [spotify, music, web].compactMap { $0 }
-            let chosen = candidates.first(where: { $0.isPlaying }) ?? candidates.first
+            let candidates = [spotify, music, web.map { Reading(track: $0, player: .spotify, isWeb: true) }].compactMap { $0 }
+            let chosen = candidates.first(where: { $0.track.isPlaying }) ?? candidates.first
             let webResult = web
             let sawWebTabResult = sawWebTab
             let denied = Self.sawAutomationDenied
@@ -213,16 +186,16 @@ final class MusicManager: ObservableObject {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.pollInFlight = false
-                self.automationDenied = denied
+                guard self.timer != nil else { return }
                 var final = chosen
-                // Bu poll seek'ten ÖNCE başladıysa (startGen < seek'in kuşağı) raporladığı
-                // pozisyon bayattır; hedefi kullan ki scrubber geri zıplamasın.
-                if let s = self.lastSeek, var f = final, !f.isWeb,
-                   f.trackKey == s.trackKey, startGen < s.generation {
-                    f.position = s.position
-                    final = f
+                // Bu tur seek'ten ÖNCE başladıysa raporladığı konum bayattır; hedefi kullan
+                // ki ilerleme çubuğu geri zıplamasın.
+                if let seek = self.lastSeek, var reading = final, !reading.isWeb,
+                   reading.track.trackKey == seek.trackKey, startGen < seek.generation {
+                    reading.track.elapsed = seek.position
+                    final = reading
                 }
-                self.nowPlaying = final
+                self.publish(final, artworkURL: spotifyArtURL)
                 // Web parça hafızası: çalarken güncelle; Spotify sekmesi hiç görülmediyse
                 // temizle (başka oynatıcı aktifken kapalı sekmenin hayaleti diriltilmesin).
                 if let w = webResult, w.isPlaying {
@@ -230,9 +203,11 @@ final class MusicManager: ObservableObject {
                 } else if !sawWebTabResult {
                     self.lastWebTrack = nil
                 }
-                self.webJSPermissionMissing = (final?.isWeb == true) && webJSMissing
+                self.onIssue?(
+                    denied && final == nil ? .automationDenied
+                        : (final?.isWeb == true && webJSMissing ? .browserJavaScriptDisabled : nil)
+                )
                 self.applyPollInterval(active: final != nil)
-                self.refreshArtworkIfNeeded(for: final, spotifyArtURL: spotifyArtURL)
             }
         }
     }
@@ -281,48 +256,48 @@ final class MusicManager: ObservableObject {
         let track = parts[0].trimmingCharacters(in: .whitespaces)
         let artist = parts.dropFirst().joined(separator: separator).trimmingCharacters(in: .whitespaces)
         guard !track.isEmpty else { return nil }
-        return NowPlaying(
-            source: .spotify, title: track, artist: artist,
-            isPlaying: true, duration: 0, position: 0, isWeb: true
+        return NowPlaying(title: track, artist: artist, isPlaying: true, duration: 0, elapsed: 0, appName: "Spotify")
+    }
+
+    /// AppleScript yanıtı: durum, ad, sanatçı, süre, konum.
+    nonisolated private static func track(from parts: [String], app: String, bundle: String) -> NowPlaying {
+        NowPlaying(
+            title: parts[1], artist: parts[2], isPlaying: parts[0] == "playing",
+            duration: seconds(parts[3]), elapsed: seconds(parts[4]), appName: app, bundleID: bundle
         )
     }
 
-    private func refreshArtworkIfNeeded(for playing: NowPlaying?, spotifyArtURL: String?) {
-        guard let playing else {
-            artwork = nil
+    /// AppleScript ondalık sayıyı sistem diline göre yazar: Türkçede "214,5".
+    nonisolated private static func seconds(_ text: String) -> Double {
+        Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
+    }
+
+    private func publish(_ reading: Reading?, artworkURL: String?) {
+        current = reading
+        guard let reading else {
             lastArtworkKey = ""
+            onTrack?(nil, "")
             return
         }
-        guard playing.trackKey != lastArtworkKey else { return }
-        lastArtworkKey = playing.trackKey
+        // Tarayıcı sekmesinden kapak alınamaz; kimliği boş bırakmak eski kapağı düşürür.
+        let key = reading.isWeb ? "" : reading.track.trackKey
+        onTrack?(reading.track, key)
+        guard !key.isEmpty, key != lastArtworkKey else { return }
+        lastArtworkKey = key
+        fetchArtwork(for: reading.player, key: key, url: artworkURL)
+    }
 
-        // Web player'dan kapak resmi alınamaz; eski kapağı temizle.
-        if playing.isWeb {
-            artwork = nil
-            return
+    private func fetchArtwork(for player: Player, key: String, url: String?) {
+        let deliver: @Sendable (Data?) -> Void = { [weak self] data in
+            guard let data, let artwork = Artwork(id: key, data: data) else { return }
+            Task { @MainActor in self?.onArtwork?(artwork) }
         }
-
-        let key = playing.trackKey
-        // Aynı parçaya geri dönüldüğünde tekrar indirmemek/çözmemek için önbellek.
-        if let cached = artworkCache.object(forKey: key as NSString) {
-            artwork = cached
-            return
-        }
-
-        switch playing.source {
+        switch player {
         case .spotify:
-            guard let raw = spotifyArtURL, let url = URL(string: raw) else { return }
-            URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-                guard let data, let image = NSImage(data: data) else { return }
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.artworkCache.setObject(image, forKey: key as NSString)
-                    guard self.lastArtworkKey == key else { return }
-                    self.artwork = image
-                }
-            }.resume()
+            guard let url = url.flatMap(URL.init(string:)) else { return }
+            URLSession.shared.dataTask(with: url) { data, _, _ in deliver(data) }.resume()
         case .appleMusic:
-            scriptQueue.async { [weak self] in
+            scriptQueue.async {
                 let descriptor = Self.runScriptDescriptor(
                     """
                     tell application "Music"
@@ -334,20 +309,7 @@ final class MusicManager: ObservableObject {
                     end tell
                     """
                 )
-                guard let data = descriptor?.data, data.count > 32,
-                      let image = NSImage(data: data) else {
-                    Task { @MainActor in
-                        guard let self, self.lastArtworkKey == key else { return }
-                        self.artwork = nil
-                    }
-                    return
-                }
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.artworkCache.setObject(image, forKey: key as NSString)
-                    guard self.lastArtworkKey == key else { return }
-                    self.artwork = image
-                }
+                deliver(descriptor?.data)
             }
         }
     }
@@ -382,35 +344,38 @@ final class MusicManager: ObservableObject {
         }
     }
 
-    func playPause() { control(.playPause) }
-    func nextTrack() { control(.next) }
-    func previousTrack() { control(.previous) }
-
-    /// `fraction`: 0...1 — parça süresi boyunca oran. Native oynatıcıda gerçek saniyeye,
-    /// web'de ilerleme çubuğu üzerinde bir tıklamayı simüle etmek için kullanılır.
-    func seek(toFraction fraction: Double) {
-        guard let playing = nowPlaying else { return }
-        let clamped = min(max(fraction, 0), 1)
-        if playing.isWeb {
-            scriptQueue.async { _ = Self.runBrowserJS(Self.seekJS(fraction: clamped)) }
-        } else {
-            let app = playing.source == .spotify ? "Spotify" : "Music"
-            let position = Int(clamped * playing.duration)
-            scriptQueue.async {
-                _ = Self.runScript("tell application \"\(app)\" to set player position to \(position)")
-            }
-            // Native seek asenkron uygulanır; kuşağı artır ki bu andan ÖNCE başlamış
-            // poll'ların bayat pozisyonu yok sayılsın (seek'ten sonra başlayan poll
-            // gerçek pozisyonu yansıtır ve bastırma kendiliğinden biter).
-            seekGeneration += 1
-            lastSeek = (playing.trackKey, clamped * playing.duration, seekGeneration)
+    func send(_ command: PlayerCommand) {
+        switch command {
+        case .toggle: control(.playPause)
+        case .next: control(.next)
+        case .previous: control(.previous)
+        case .seek(let seconds, let fraction): seek(to: seconds, fraction: fraction)
         }
-        nowPlaying?.position = clamped * playing.duration
+    }
+
+    /// Native oynatıcıda gerçek saniyeye gider; web'de ilerleme çubuğunun o noktasına
+    /// yapılmış bir tıklamayı taklit eder.
+    private func seek(to seconds: Double, fraction: Double) {
+        guard let reading = current else { return }
+        if reading.isWeb {
+            scriptQueue.async { _ = Self.runBrowserJS(Self.seekJS(fraction: fraction)) }
+            return
+        }
+        let app = Self.scriptName(reading.player)
+        scriptQueue.async {
+            _ = Self.runScript("tell application \"\(app)\" to set player position to \(Int(seconds))")
+        }
+        seekGeneration += 1
+        lastSeek = (reading.track.trackKey, seconds, seekGeneration)
+    }
+
+    nonisolated private static func scriptName(_ player: Player) -> String {
+        player == .spotify ? "Spotify" : "Music"
     }
 
     private func control(_ playback: Playback) {
-        guard let playing = nowPlaying else { return }
-        if playing.isWeb {
+        guard let reading = current else { return }
+        if reading.isWeb {
             scriptQueue.async { [weak self] in
                 // Önce web player'ın kendi düğmesine tıklamayı dene (JS Apple Events'ten kapalıysa
                 // nil döner); olmazsa donanım medya tuşunu simüle et — ikisi de aynı sonucu verir.
@@ -421,7 +386,7 @@ final class MusicManager: ObservableObject {
             }
             return
         }
-        let app = playing.source == .spotify ? "Spotify" : "Music"
+        let app = Self.scriptName(reading.player)
         scriptQueue.async { [weak self] in
             _ = Self.runScript("tell application \"\(app)\" to \(playback.appleScriptCommand)")
             Task { @MainActor in self?.poll() }

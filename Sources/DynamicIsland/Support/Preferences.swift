@@ -120,6 +120,8 @@ final class Preferences: ObservableObject {
     @Published var showOnNotchlessScreens: Bool { didSet { save(showOnNotchlessScreens, "showOnNotchlessScreens") } }
     @Published var clearShelfOnQuit: Bool { didSet { save(clearShelfOnQuit, "clearShelfOnQuit") } }
     @Published var clipboardLimit: Int { didSet { save(clipboardLimit, "clipboardLimit") } }
+    /// Müziği sistem köprüsü yerine Apple Events ile oku (Otomasyon izni gerektirir).
+    @Published var musicCompatibilityMode: Bool { didSet { save(musicCompatibilityMode, "musicCompatibilityMode") } }
     @Published var enabledTabs: Set<String> { didSet { save(Array(enabledTabs).joined(separator: ","), "enabledTabs") } }
 
     /// Pano geçmişinde saklanacak öğe sayısı seçenekleri.
@@ -193,6 +195,7 @@ final class Preferences: ObservableObject {
             ?? defaults.bool(forKey: SettingsKeys.clearShelfOnQuit)
         let savedLimit = defaults.object(forKey: key("clipboardLimit")) as? Int ?? 20
         clipboardLimit = Self.clipboardLimitOptions.contains(savedLimit) ? savedLimit : 20
+        musicCompatibilityMode = defaults.bool(forKey: key("musicCompatibilityMode"))
         if let raw = defaults.string(forKey: key("enabledTabs")) {
             enabledTabs = Set(raw.split(separator: ",").map(String.init))
         } else {
