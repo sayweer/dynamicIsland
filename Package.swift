@@ -20,5 +20,10 @@ let package = Package(
             name: "NowPlayingBridge",
             path: "Sources/NowPlayingBridge"
         ),
+        // Arayüzden bağımsız mantık: `swift test`.
+        .testTarget(
+            name: "DynamicIslandTests",
+            dependencies: ["DynamicIsland"]
+        ),
     ]
 )
