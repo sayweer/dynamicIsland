@@ -69,7 +69,13 @@ final class NotchViewModel: ObservableObject {
 
     func expand(tab: IslandTab? = nil) {
         collapseWorkItem?.cancel()
-        if let tab { activeTab = tab }
+        if let tab {
+            activeTab = tab
+        } else if activeTab == .camera, !isExpanded {
+            // Kamera yalnızca açık bir tıklamayla başlar. Aksi hâlde aynaya bir kez bakan
+            // birinin imleci çentiğe her değdiğinde kamera ışığı yanardı.
+            activeTab = .home
+        }
         if !Preferences.shared.isTabEnabled(activeTab) {
             activeTab = .home
         }

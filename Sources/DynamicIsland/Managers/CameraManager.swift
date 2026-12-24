@@ -15,8 +15,12 @@ final class CameraManager: ObservableObject {
     // önizleme katmanı da main'de okur — bu yüzden aktör-izole değil.
     nonisolated(unsafe) let session = AVCaptureSession()
     private let sessionQueue = DispatchQueue(label: "dynamicisland.camera")
+    /// Ayna şu anda ekranda mı. İzin penceresi açıkken ada kapanabilir; izin sonradan
+    /// verildiğinde görünmeyen bir ayna için kamera ışığı yanmamalı.
+    private var wanted = false
 
     func start() {
+        wanted = true
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized:
             authorized = true
@@ -24,8 +28,9 @@ final class CameraManager: ObservableObject {
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { granted in
                 Task { @MainActor [weak self] in
-                    self?.authorized = granted
-                    if granted { self?.startSession() }
+                    guard let self else { return }
+                    self.authorized = granted
+                    if granted, self.wanted { self.startSession() }
                 }
             }
         default:
@@ -75,6 +80,7 @@ final class CameraManager: ObservableObject {
     }
 
     func stop() {
+        wanted = false
         sessionQueue.async { [weak self] in
             guard let self else { return }
             if self.session.isRunning {
