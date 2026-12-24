@@ -27,5 +27,6 @@ codesign --force --sign - "$APP"
 echo "✓ Hazır: $APP"
 if [[ "${1:-}" == "--run" ]]; then
     echo "▸ Başlatılıyor…"
-    open "$APP"
+    # -n: kurulu eski sürüm açıksa macOS yalnız onu öne getirirdi. Yeni kopya eskisini kapatır.
+    open -n "$APP"
 fi
