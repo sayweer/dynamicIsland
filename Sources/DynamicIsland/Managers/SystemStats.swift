@@ -1,92 +1,49 @@
 import Foundation
 import Combine
-import IOKit.ps
 
-/// CPU, RAM and battery statistics for the system monitor widget.
+/// İşlemci ve bellek kullanımı. Yalnızca sistem kartı ekrandayken örneklenir.
 @MainActor
 final class SystemStats: ObservableObject {
     @Published private(set) var cpuUsage: Double = 0        // 0...1
     @Published private(set) var memoryUsage: Double = 0     // 0...1
     @Published private(set) var memoryUsedGB: Double = 0
-    @Published private(set) var batteryLevel: Int?          // 0...100, nil on desktops
-    @Published private(set) var batteryCharging = false
 
     let memoryTotalGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
 
-    private var lastIdle: UInt64 = 0
-    private var lastTotal: UInt64 = 0
+    private var last: (idle: UInt64, total: UInt64) = (0, 0)
     private var timer: Timer?
-    private var batteryTick = 0
-    /// Panel genişken CPU/RAM 2s'de bir örneklenir; kapalıyken CPU/RAM görünmediği
-    /// için yalnız pil 30s'de bir tazelenir (kapalı görünümdeki gereksiz redraw'ları kaldırır).
-    private var isActive = false
-
-    init() {
-        (lastIdle, lastTotal) = Self.cpuTicks()
-        refreshBattery()
-        startTimer()
-    }
 
     deinit { timer?.invalidate() }
 
-    private func startTimer() {
+    func setActive(_ active: Bool) {
+        guard active != (timer != nil) else { return }
         timer?.invalidate()
-        let interval: TimeInterval = isActive ? 2.0 : 30.0
-        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+        timer = nil
+        guard active else { return }
+        // İşlemci oranı iki okumanın farkıdır; ilk değer bir sonraki turda gelir.
+        last = Self.cpuTicks()
+        sampleMemory()
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sample() }
         }
+        timer.tolerance = 0.4
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
 
-    func setActive(_ active: Bool) {
-        guard active != isActive else { return }
-        isActive = active
-        if active {
-            // Hızlı örneklemeye dönerken CPU baseline'ını tazele.
-            (lastIdle, lastTotal) = Self.cpuTicks()
-            // Bellek/pil anlık okumadır: expand'de saatlerce eski değer göstermemek
-            // için hemen tazele. (CPU delta gerektirdiğinden ilk taze değeri tick verir.)
-            if let used = Self.usedMemoryBytes() {
-                memoryUsedGB = Double(used) / 1_073_741_824
-                memoryUsage = min(memoryUsedGB / max(memoryTotalGB, 0.1), 1)
-            }
-            refreshBattery()
-        }
-        startTimer()
-    }
-
     private func sample() {
-        guard isActive else {
-            // Kapalıyken yalnız pil (timer zaten 30s aralıkta).
-            refreshBattery()
-            return
-        }
-        let (idle, total) = Self.cpuTicks()
-        let idleDelta = Double(idle >= lastIdle ? idle - lastIdle : 0)
-        let totalDelta = Double(total >= lastTotal ? total - lastTotal : 0)
-        if totalDelta > 0 {
-            cpuUsage = min(max(1.0 - idleDelta / totalDelta, 0), 1)
-        }
-        lastIdle = idle
-        lastTotal = total
-
-        if let used = Self.usedMemoryBytes() {
-            memoryUsedGB = Double(used) / 1_073_741_824
-            memoryUsage = min(memoryUsedGB / max(memoryTotalGB, 0.1), 1)
-        }
-
-        batteryTick += 1
-        if batteryTick % 15 == 0 { refreshBattery() }
+        let now = Self.cpuTicks()
+        let idle = Double(now.idle >= last.idle ? now.idle - last.idle : 0)
+        let total = Double(now.total >= last.total ? now.total - last.total : 0)
+        if total > 0 { cpuUsage = min(max(1 - idle / total, 0), 1) }
+        last = now
+        sampleMemory()
     }
 
-    private func refreshBattery() {
-        if let info = Self.battery() {
-            batteryLevel = info.level
-            batteryCharging = info.charging
-        } else {
-            batteryLevel = nil
-        }
+    private func sampleMemory() {
+        guard let used = Self.usedMemoryBytes() else { return }
+        memoryUsedGB = Double(used) / 1_073_741_824
+        memoryUsage = min(memoryUsedGB / max(memoryTotalGB, 0.1), 1)
     }
 
     // MARK: - Low-level readers
@@ -126,22 +83,5 @@ final class SystemStats: ObservableObject {
             &+ UInt64(stats.wire_count)
             &+ UInt64(stats.compressor_page_count)
         return used &* UInt64(pageSize)
-    }
-
-    nonisolated private static func battery() -> (level: Int, charging: Bool)? {
-        guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
-              let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef] else {
-            return nil
-        }
-        for source in list {
-            guard let description = IOPSGetPowerSourceDescription(blob, source)?
-                .takeUnretainedValue() as? [String: Any] else { continue }
-            if let capacity = description[kIOPSCurrentCapacityKey as String] as? Int,
-               let max = description[kIOPSMaxCapacityKey as String] as? Int, max > 0 {
-                let charging = (description[kIOPSIsChargingKey as String] as? Bool) ?? false
-                return (Int(Double(capacity) / Double(max) * 100), charging)
-            }
-        }
-        return nil
     }
 }

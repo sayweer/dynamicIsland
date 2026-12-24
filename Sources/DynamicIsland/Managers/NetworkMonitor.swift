@@ -6,18 +6,11 @@ import Combine
 final class NetworkMonitor: ObservableObject {
     @Published private(set) var downloadBps: Double = 0
     @Published private(set) var uploadBps: Double = 0
-    /// Rolling download samples for the mini graph (most recent last).
-    @Published private(set) var history: [Double] = []
 
     private var lastCounters: [String: (rx: UInt32, tx: UInt32)] = [:]
     private var lastSample = Date()
     private var timer: Timer?
-    private var isActive = true
-
-    init() {
-        lastCounters = Self.counters()
-        startTimer()
-    }
+    private var isActive = false
 
     deinit { timer?.invalidate() }
 
@@ -30,8 +23,7 @@ final class NetworkMonitor: ObservableObject {
         self.timer = timer
     }
 
-    /// Ağ hızı yalnızca görünürken (genişlemiş panel veya kapalı sağ modül "ağ"
-    /// iken) örneklenir; aksi halde timer durur. Boşta CPU'yu düşürür.
+    /// Yalnızca sistem kartı ekrandayken örneklenir.
     func setActive(_ active: Bool) {
         guard active != isActive else { return }
         isActive = active
@@ -63,9 +55,6 @@ final class NetworkMonitor: ObservableObject {
         downloadBps = Double(rxDelta) / elapsed
         uploadBps = Double(txDelta) / elapsed
         lastSample = Date()
-
-        history.append(downloadBps)
-        if history.count > 30 { history.removeFirst() }
     }
 
     /// Aktif (IFF_UP + IFF_RUNNING) `en*` arayüzlerinin bayt sayaçları — arayüz başına.
@@ -98,7 +87,7 @@ final class NetworkMonitor: ObservableObject {
         switch bps {
         case ..<1024: return String(format: "%.0f B/s", bps)
         case ..<(1024 * 1024): return String(format: "%.0f KB/s", bps / 1024)
-        default: return String(format: "%.1f MB/s", bps / 1024 / 1024)
+        default: return String(format: "%.1f MB/s", locale: Format.locale, bps / 1024 / 1024)
         }
     }
 }
