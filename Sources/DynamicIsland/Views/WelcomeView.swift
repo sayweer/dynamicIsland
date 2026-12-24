@@ -1,82 +1,71 @@
 import SwiftUI
-import ServiceManagement
 
-/// İlk açılışta tek seferlik karşılama. Uygulama accessory olduğu için normalde
-/// hiçbir pencere görünmez — ada nerede yaşar, nasıl açılır, nasıl çıkılır
-/// burada öğretilir; yoksa kullanıcı uygulamanın çalıştığını fark edemeyebilir.
+/// İlk açılışta tek seferlik karşılama: ada nerede, nasıl açılır, ne saklar. İzin istemez;
+/// her izin, onu gerektiren özellik ilk kullanıldığında sorulur.
 struct WelcomeView: View {
     @EnvironmentObject private var prefs: Preferences
     let onStart: () -> Void
 
-    @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
-
     var body: some View {
-        VStack(spacing: 18) {
-            MiniIslandGlyph(tint: prefs.accentColor)
-                .frame(width: 76, height: 52)
-
-            VStack(spacing: 4) {
-                Text("Dynamic Island'a Hoş Geldiniz")
-                    .font(.title3.weight(.bold))
-                Text("Uygulama ekranın en üstünde, çentiğin içinde yaşar.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            ZStack {
+                Brand.ink
+                LogoShape().logoFill(Color.white.opacity(0.035))
+                    .frame(width: 420, height: 720).rotationEffect(.degrees(-10)).offset(x: 150, y: 170)
+                MascotView(followsPointer: false, assembles: true).frame(width: 82, height: 140)
             }
+            .frame(height: 210)
+            .clipped()
+            .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 12) {
-                row(
-                    symbol: "cursorarrow.motionlines",
-                    title: "İmleci çentiğe götürün",
-                    detail: "Ada kendiliğinden açılır; ESC veya dışarı tıklama kapatır."
-                )
-                row(
-                    symbol: "tray.and.arrow.down",
-                    title: "Dosyaları çentiğe sürükleyin",
-                    detail: "Raf açılır: dosyalar orada bekler, dışarı sürükleyebilir veya AirDrop'layabilirsiniz."
-                )
-                row(
-                    symbol: "sparkles.rectangle.stack",
-                    title: "Menü çubuğu simgesi",
-                    detail: "Ayarlar ve çıkış her zaman oradadır."
-                )
-            }
-            .padding(.vertical, 4)
-
-            Toggle("Oturum açıldığında başlat", isOn: $launchAtLogin)
-                .onChange(of: launchAtLogin) { enabled in
-                    do {
-                        if enabled {
-                            try SMAppService.mainApp.register()
-                        } else {
-                            try SMAppService.mainApp.unregister()
-                        }
-                    } catch {
-                        launchAtLogin = SMAppService.mainApp.status == .enabled
-                    }
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Çentiğinizde biri yaşıyor").font(.title2.weight(.bold))
+                    Text("Boşken uyur. Müzik başlayınca, süre dolunca ya da toplantı yaklaşınca uyanır.")
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-
-            Button("Başla") { onStart() }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
+                VStack(alignment: .leading, spacing: 12) {
+                    step("cursorarrow", "İmleci çentiğe götürün", "Ada açılır. ESC ya da dışarı tıklamak kapatır.")
+                    step("tray.and.arrow.down", "Dosyaları çentiğe sürükleyin", "Rafta bekler ya da hemen AirDrop'la gider.")
+                    step("keyboard", shortcutTitle, "Kısayollar ve gerisi menü çubuğundaki logoda.")
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(isOn: Binding(
+                        get: { prefs.isTabEnabled(.clipboard) }, set: { prefs.setTab(.clipboard, enabled: $0) }
+                    )) {
+                        Text("Kopyaladıklarımı sakla")
+                        Text("Yalnız bu Mac'te durur, 7 gün sonra silinir. Parola yöneticilerinden gelenler kaydedilmez.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    LaunchAtLoginToggle()
+                }
+                Button(action: onStart) { Text("Başla").frame(maxWidth: .infinity) }
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(24)
         }
-        .padding(28)
         .frame(width: 420)
+        .ignoresSafeArea()
     }
 
-    private func row(symbol: String, title: String, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 16))
-                .foregroundStyle(prefs.accentColor)
-                .frame(width: 24)
+    private var shortcutTitle: String {
+        switch (prefs.islandKey?.label, prefs.clipboardKey?.label) {
+        case (let island?, let clipboard?): return "\(island) adayı, \(clipboard) panoyu açar"
+        case (let island?, nil): return "\(island) adayı açar"
+        default: return "Menü çubuğundan da açılır"
+        }
+    }
+
+    private func step(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(Brand.red).frame(width: 20)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.callout.weight(.semibold))
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text(title).font(.body.weight(.medium))
+                Text(detail).font(.callout).foregroundStyle(.secondary)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 }

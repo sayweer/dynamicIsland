@@ -1,10 +1,8 @@
 import SwiftUI
-import ServiceManagement
-
-// MARK: - Settings window
+import UserNotifications
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, appearance, modules, data, about
+    case general, appearance, activities, modules, data, about
 
     var id: String { rawValue }
 
@@ -12,669 +10,457 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         switch self {
         case .general: return "Genel"
         case .appearance: return "Görünüm"
+        case .activities: return "Canlı etkinlikler"
         case .modules: return "Modüller"
-        case .data: return "Veriler"
+        case .data: return "Gizlilik ve veriler"
         case .about: return "Hakkında"
         }
     }
 
     var symbol: String {
         switch self {
-        case .general: return "gearshape.fill"
-        case .appearance: return "paintbrush.fill"
-        case .modules: return "square.grid.2x2.fill"
-        case .data: return "externaldrive.fill"
-        case .about: return "info.circle.fill"
+        case .general: return "gearshape"
+        case .appearance: return "paintbrush"
+        case .activities: return "waveform"
+        case .modules: return "square.grid.2x2"
+        case .data: return "hand.raised"
+        case .about: return "info.circle"
         }
     }
 }
 
-/// Modern, sidebar'lı ayarlar penceresi.
+/// Ayarlar penceresi: kenar çubuğu ve sistemin gruplanmış formu. Değişiklikler anında uygulanır.
 struct SettingsView: View {
-    @EnvironmentObject private var prefs: Preferences
     @ViewState private var section: SettingsSection = .general
 
     var body: some View {
         HStack(spacing: 0) {
             sidebar
             Divider()
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(section.title)
-                        .font(.title2.weight(.bold))
-                        .padding(.top, 8)
-                    sectionContent
+            Form {
+                switch section {
+                case .general: GeneralSettings()
+                case .appearance: AppearanceSettings()
+                case .activities: ActivitySettings()
+                case .modules: ModuleSettings()
+                case .data: DataSettings()
+                case .about: AboutSettings()
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .background(Color(nsColor: .windowBackgroundColor))
+            .formStyle(.grouped)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 640, height: 480)
+        .frame(width: 700, height: 520)
+        .ignoresSafeArea()
     }
 
     private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 10) {
-                MiniIslandGlyph(tint: prefs.accentColor)
-                    .frame(width: 34, height: 24)
+                MascotView().frame(width: 20, height: 34)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Dynamic Island")
-                        .font(.headline)
-                    Text("v\(AppInfo.version) · Açık Kaynak")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    Text("Dynamic Island").font(.headline)
+                    Text("Sürüm \(AppInfo.version)").font(.caption).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.top, 28)
+            .padding(.top, 40)
             .padding(.bottom, 14)
 
             ForEach(SettingsSection.allCases) { item in
-                Button {
-                    section = item
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: item.symbol)
-                            .font(.system(size: 12))
-                            .frame(width: 18)
-                            .foregroundStyle(section == item ? prefs.accentColor : .secondary)
-                        Text(item.title)
-                            .font(.callout.weight(section == item ? .semibold : .regular))
-                        Spacer()
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(section == item ? Color.primary.opacity(0.08) : .clear)
-                    )
-                    .contentShape(RoundedRectangle(cornerRadius: 8))
+                Button { section = item } label: {
+                    Label { Text(item.title) } icon: { Image(systemName: item.symbol).frame(width: 18) }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .frame(height: 30)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(section == item ? Color.primary.opacity(0.1) : .clear)
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 7))
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(section == item ? .isSelected : [])
             }
             Spacer()
         }
         .padding(.horizontal, 10)
-        .frame(width: 185)
-        .background(.ultraThinMaterial)
-    }
-
-    @ViewBuilder
-    private var sectionContent: some View {
-        switch section {
-        case .general: GeneralSettings()
-        case .appearance: AppearanceSettings()
-        case .modules: ModuleSettings()
-        case .data: DataSettings()
-        case .about: AboutSettings()
-        }
+        .frame(width: 190)
+        .background(.regularMaterial)
     }
 }
 
-// MARK: - Section: Genel
+// MARK: - Genel
 
 private struct GeneralSettings: View {
     @EnvironmentObject private var prefs: Preferences
-    @ViewState private var launchAtLogin = SMAppService.mainApp.status == .enabled
-    @ViewState private var loginError: String?
+    @ObservedObject private var shortcuts = ShortcutCenter.shared
 
     var body: some View {
-        SettingsCard("Başlangıç") {
-            Toggle("Oturum açıldığında başlat", isOn: $launchAtLogin)
-                .onChange(of: launchAtLogin) { enabled in
-                    do {
-                        if enabled {
-                            try SMAppService.mainApp.register()
-                        } else {
-                            try SMAppService.mainApp.unregister()
-                        }
-                        loginError = nil
-                    } catch {
-                        loginError = error.localizedDescription
-                        launchAtLogin = SMAppService.mainApp.status == .enabled
-                    }
-                }
-            if let loginError {
-                Text(loginError)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
+        Section {
+            LaunchAtLoginToggle()
+            Toggle("Dokunsal geri bildirim", isOn: $prefs.hapticsEnabled)
         }
-
-        SettingsCard("Açılma Davranışı") {
-            Picker("Island nasıl açılsın?", selection: $prefs.hoverToExpand) {
-                Text("İmleçle (hover)").tag(true)
-                Text("Tıklamayla").tag(false)
+        Section("Açılma") {
+            Picker("Adayı aç", selection: $prefs.hoverToExpand) {
+                Text("İmleç gelince").tag(true)
+                Text("Tıklayınca").tag(false)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-
             if prefs.hoverToExpand {
-                LabeledSlider(
-                    label: "Açılma gecikmesi",
-                    value: $prefs.hoverDelay,
-                    range: 0...0.6,
-                    format: "%.1f sn"
-                )
+                LabeledSlider("Bekleme süresi", value: $prefs.hoverDelay, range: 0...0.6, text: seconds)
             }
-            LabeledSlider(
-                label: "Kapanma gecikmesi",
-                value: $prefs.collapseDelay,
-                range: 0.1...1.5,
-                format: "%.1f sn"
-            )
-            Text("İmleç adadan ayrıldıktan sonra bu süre kadar açık kalır. ESC ile anında kapatabilirsiniz.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            LabeledSlider("İmleç ayrılınca kapanma", value: $prefs.collapseDelay, range: 0.1...1.5, text: seconds)
+            Text("Çentiğin üzerinden hızla geçen imleç adayı açmaz. ESC her zaman kapatır; iğne simgesi açık tutar.")
+                .font(.caption).foregroundStyle(.secondary)
         }
+        Section("Klavye kısayolları") {
+            ShortcutRow(title: "Adayı aç", combo: $prefs.islandKey, hasConflict: shortcuts.conflicts.contains(.island))
+            ShortcutRow(title: "Panoyu aç", combo: $prefs.clipboardKey, hasConflict: shortcuts.conflicts.contains(.clipboard))
+        }
+        Section("Ekran") {
+            Picker("Adanın yeri", selection: $prefs.placement) {
+                ForEach(Preferences.Placement.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle("Çentiksiz ekranlarda da göster", isOn: $prefs.showOnNotchlessScreens)
+            Picker("Tam ekran uygulamalarda", selection: $prefs.fullScreen) {
+                ForEach(Preferences.FullScreenBehavior.allCases) { Text($0.title).tag($0) }
+            }
+        }
+    }
 
-        SettingsCard("Animasyon") {
-            Picker("Animasyon hızı", selection: $prefs.animationSpeed) {
-                ForEach(Preferences.AnimationSpeed.allCases) { speed in
-                    Text(speed.title).tag(speed)
+    private func seconds(_ value: Double) -> String { String(format: "%.2f sn", locale: Format.locale, value) }
+}
+
+/// Tıkla, yeni kısayola bas. ⌫ kaldırır, ESC vazgeçer.
+private struct ShortcutRow: View {
+    let title: String
+    @Binding var combo: KeyCombo?
+    let hasConflict: Bool
+    @ViewState private var monitor: Any?
+
+    private var isRecording: Bool { monitor != nil }
+
+    var body: some View {
+        LabeledContent {
+            Button(isRecording ? "Tuşlara basın…" : combo?.label ?? "Kısayol yok") { isRecording ? stop() : start() }
+                .monospacedDigit()
+        } label: {
+            Text(title)
+            if hasConflict {
+                Text("Başka bir uygulama kullanıyor").foregroundStyle(.orange)
+            } else if isRecording {
+                Text("⌫ kaldırır, ESC vazgeçer")
+            }
+        }
+        .onDisappear(perform: stop)
+    }
+
+    private func start() {
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            switch event.keyCode {
+            case 53: stop()
+            case 51 where event.modifierFlags.intersection([.command, .option, .control]).isEmpty:
+                combo = nil
+                stop()
+            default:
+                guard let pressed = KeyCombo(event: event) else {
+                    NSSound.beep()
+                    return nil
                 }
+                combo = pressed
+                stop()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            Text("Adanın açılıp kapanma yayının temposunu belirler.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            return nil
         }
+    }
 
-        SettingsCard("Geri Bildirim") {
-            Toggle("Haptik geri bildirim (trackpad titreşimi)", isOn: $prefs.hapticsEnabled)
-        }
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
     }
 }
 
-// MARK: - Section: Görünüm
+// MARK: - Görünüm
 
 private struct AppearanceSettings: View {
     @EnvironmentObject private var prefs: Preferences
+    @EnvironmentObject private var vm: NotchViewModel
 
     var body: some View {
-        SettingsCard("Önizleme") {
-            HStack {
-                Spacer()
-                CollapsedPreview()
-                Spacer()
+        Section {
+            Picker("Boşken çentiğin yanında", selection: $prefs.restContent) {
+                ForEach(Preferences.RestContent.allCases) { Text($0.title).tag($0) }
             }
+            LabeledContent("Vurgu rengi") { AccentSwatchRow() }
+            Text("Karakter, ilerleme çubukları ve süren işler bu renktedir.")
+                .font(.caption).foregroundStyle(.secondary)
         }
-
-        SettingsCard("Vurgu Rengi") {
-            AccentSwatchRow()
-            Text("Sekmelerde, ekolayzırda, ilerleme çubuğunda ve bırakma bölgelerinde kullanılır.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-
-        SettingsCard("Panel Boyutu") {
-            Picker("Boyut", selection: $prefs.islandSizeMode) {
-                ForEach(Preferences.IslandSizeMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
+        Section("Hareket") {
+            Picker("Hız", selection: $prefs.animationSpeed) {
+                ForEach(Preferences.AnimationSpeed.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
-            .labelsHidden()
-
+            Toggle("Karakter müzikle hareket etsin", isOn: $prefs.showEqualizer)
+            Text("Sistem ayarlarındaki Hareketi Azalt açıksa ada kayarak değil, belirerek açılır.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        Section("Panel") {
+            Picker("Boyut", selection: $prefs.islandSizeMode) {
+                ForEach(Preferences.IslandSizeMode.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
             if prefs.islandSizeMode == .custom {
-                LabeledSlider(
-                    label: "Genişlik",
-                    value: $prefs.customPanelWidth,
-                    range: Preferences.panelWidthRange,
-                    format: "%.0f pt",
-                    valueWidth: 52
-                )
-                LabeledSlider(
-                    label: "Yükseklik",
-                    value: $prefs.customPanelHeight,
-                    range: Preferences.panelHeightRange,
-                    format: "%.0f pt",
-                    valueWidth: 52
-                )
-                Text("Panel açıkken sürükleyin, boyut anında uygulanır.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                LabeledSlider("Genişlik", value: $prefs.customPanelWidth, range: Preferences.panelWidthRange, text: points)
+                LabeledSlider("En fazla yükseklik", value: $prefs.customPanelHeight, range: Preferences.panelHeightRange, text: points)
             }
-
-            LabeledSlider(
-                label: "Köşe yuvarlaklığı",
-                value: $prefs.expandedCornerRadius,
-                range: Preferences.cornerRadiusRange,
-                format: "%.0f",
-                valueWidth: 52
-            )
+            LabeledSlider("Köşe yuvarlaklığı", value: $prefs.expandedCornerRadius, range: Preferences.cornerRadiusRange, text: points)
         }
-
-        SettingsCard("Kapalı Mod") {
-            HStack {
-                Text("Sol bölge").frame(width: 70, alignment: .leading)
-                Picker("Sol bölge", selection: $prefs.collapsedLeft) {
-                    ForEach(Preferences.CollapsedLeftContent.allCases) { option in
-                        Text(option.title).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
-            HStack {
-                Text("Sağ bölge").frame(width: 70, alignment: .leading)
-                Picker("Sağ bölge", selection: $prefs.collapsedRight) {
-                    ForEach(Preferences.CollapsedRightContent.allCases) { option in
-                        Text(option.title).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
-            Text("Akıllı: müzik çalarken müzik, aksi halde pil gösterilir.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Toggle("Müzik çalarken ekolayzır animasyonu", isOn: $prefs.showEqualizer)
+        // Değişikliğin etkisi körlemesine ayarlanmasın: ada birkaç saniye açılır.
+        .onChange(of: [prefs.islandSizeMode.size.width, prefs.customPanelWidth, prefs.customPanelHeight, prefs.expandedCornerRadius]) { _ in
+            vm.preview(tab: .clipboard, for: 1.8)
         }
+    }
 
-        SettingsCard("Ekran") {
-            Toggle("Çentiği olmayan ekranlarda simüle ada göster", isOn: $prefs.showOnNotchlessScreens)
-            Text("Kapalıysa ada yalnızca çentikli ekranlarda görünür.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    private func points(_ value: Double) -> String { "\(Int(value)) pt" }
+}
+
+private struct AccentSwatchRow: View {
+    @EnvironmentObject private var prefs: Preferences
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(Preferences.accentPalette) { option in
+                Button { prefs.accentHex = option.hex } label: {
+                    Circle().fill(option.color).frame(width: 18, height: 18)
+                        .padding(3)
+                        .overlay(Circle().strokeBorder(Color.primary, lineWidth: prefs.accentHex == option.hex ? 2 : 0))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(option.name)
+                .accessibilityLabel(option.name)
+                .accessibilityAddTraits(prefs.accentHex == option.hex ? .isSelected : [])
+            }
+            ColorPicker("Özel renk", selection: Binding(
+                get: { prefs.accentColor }, set: { prefs.accentHex = $0.hexString }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            .help("Özel renk")
         }
     }
 }
 
-// MARK: - Section: Modüller
+// MARK: - Canlı etkinlikler
+
+private struct ActivitySettings: View {
+    @EnvironmentObject private var prefs: Preferences
+
+    var body: some View {
+        Section {
+            Toggle("Müzik", isOn: $prefs.liveMusic)
+            Toggle("Şarkı değişince adını göster", isOn: $prefs.announcesTracks).disabled(!prefs.liveMusic)
+            Toggle("Zamanlayıcılar", isOn: $prefs.liveTimers)
+            Toggle(isOn: $prefs.liveMeetings) {
+                Text("Yaklaşan toplantı")
+                Text("10 dakika kala belirir, 1 dakika kala katılma kartı çıkar.")
+            }
+            Toggle("Şarj ve pil azalması", isOn: $prefs.livePower)
+        } header: {
+            Text("Kapalı adada göster")
+        }
+        Section("Süre dolunca") {
+            Toggle("Ses çal", isOn: $prefs.timerSound)
+            Toggle("Sistem bildirimi de gönder", isOn: Binding(get: { prefs.timerNotifications }, set: setNotifications))
+        }
+        Section("Uyumluluk") {
+            Toggle(isOn: $prefs.musicCompatibilityMode) {
+                Text("Müziği AppleScript ile oku")
+                Text("Çalan parça hiç görünmüyorsa açın. Apple Music ve Spotify için Otomasyon izni ister.")
+            }
+        }
+    }
+
+    /// Bildirim izni yalnız bu anahtar açılırken sorulur.
+    private func setNotifications(_ enabled: Bool) {
+        guard enabled, Bundle.main.bundleIdentifier != nil else {
+            prefs.timerNotifications = false
+            return
+        }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { granted, _ in
+            Task { @MainActor in prefs.timerNotifications = granted }
+        }
+    }
+}
+
+// MARK: - Modüller
 
 private struct ModuleSettings: View {
     @EnvironmentObject private var prefs: Preferences
 
     var body: some View {
-        SettingsCard("Sekmeler") {
-            Text("Kullanmadığınız modülleri kapatarak adayı sade tutabilirsiniz.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            ForEach(IslandTab.allCases) { tab in
-                HStack {
-                    Image(systemName: tab.symbol)
-                        .font(.system(size: 12))
-                        .frame(width: 20)
-                        .foregroundStyle(prefs.isTabEnabled(tab) ? prefs.accentColor : .secondary)
+        Section("Sekmeler") {
+            ForEach(IslandTab.allCases.filter { $0 != Preferences.lockedTab }) { tab in
+                Toggle(isOn: Binding(get: { prefs.isTabEnabled(tab) }, set: { prefs.setTab(tab, enabled: $0) })) {
                     Text(tab.title)
-                    Spacer()
-                    if Preferences.lockedTabs.contains(tab.rawValue) {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
-                            .help("Bu sekme her zaman açıktır")
-                    } else {
-                        Toggle("", isOn: Binding(
-                            get: { prefs.isTabEnabled(tab) },
-                            set: { prefs.setTab(tab, enabled: $0) }
-                        ))
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .labelsHidden()
-                    }
+                    Text(detail(tab))
                 }
-                .padding(.vertical, 2)
             }
+        }
+        Section("Zaman sekmesindeki ek kartlar") {
+            ForEach(Preferences.ExtraCard.allCases) { card in
+                Toggle(card.title, isOn: Binding(get: { prefs.isCardEnabled(card) }, set: { prefs.setCard(card, enabled: $0) }))
+            }
+        }
+    }
+
+    private func detail(_ tab: IslandTab) -> String {
+        switch tab {
+        case .home: return ""
+        case .shelf: return "Çentiğe bırakılan dosyalar"
+        case .clipboard: return "Kopyalama geçmişi; kapalıyken hiçbir şey kaydedilmez"
+        case .tools: return "Odak, geri sayım, kronometre ve takvim"
+        case .notes: return "Hızlı not ve bağlantılar"
+        case .camera: return "Yalnız siz açınca çalışan kamera"
+        case .browser: return "Çentik içinde küçük bir web sayfası"
         }
     }
 }
 
-// MARK: - Section: Veriler
+// MARK: - Gizlilik ve veriler
 
 private struct DataSettings: View {
     @EnvironmentObject private var prefs: Preferences
     @EnvironmentObject private var shelf: ShelfManager
     @EnvironmentObject private var clipboard: ClipboardManager
-    @ViewState private var confirmClearClipboard = false
-    @ViewState private var confirmClearShelf = false
+    @ViewState private var pendingLimit: Int?
+    @ViewState private var isClearing = false
 
     var body: some View {
-        SettingsCard("Pano Geçmişi") {
-            HStack {
-                Text("Saklanacak öğe sayısı").frame(maxWidth: .infinity, alignment: .leading)
-                Picker("Saklanacak öğe sayısı", selection: $prefs.clipboardLimit) {
-                    ForEach(Preferences.clipboardLimitOptions, id: \.self) { count in
-                        Text("\(count)").tag(count)
-                    }
+        Section {
+            Picker("Saklanacak öğe", selection: Binding(get: { prefs.clipboardLimit }, set: requestLimit)) {
+                ForEach(Preferences.clipboardLimitOptions, id: \.self) { Text("\($0)").tag($0) }
+            }
+            Picker("Şu kadar sonra sil", selection: $prefs.clipboardExpiryDays) {
+                ForEach(Preferences.clipboardExpiryOptions, id: \.self) { Text($0 == 0 ? "Hiçbir zaman" : "\($0) gün").tag($0) }
+            }
+            ForEach(prefs.clipboardExcludedApps.sorted(), id: \.self) { bundle in
+                LabeledContent("\(AppNames.name(bundle) ?? bundle) kaydedilmiyor") {
+                    Button("Yeniden kaydet") { prefs.clipboardExcludedApps.remove(bundle) }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 160)
             }
-            Text("Kopyaladığınız son \(prefs.clipboardLimit) öğe yerel olarak saklanır. Parola yöneticilerinden gelen gizli içerikler hiç kaydedilmez; veriler Mac'inizden çıkmaz.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Button("Pano Geçmişini Temizle (\(clipboard.items.count) öğe)") {
-                confirmClearClipboard = true
+            LabeledContent("\(clipboard.items.count) öğe saklı") {
+                Button("Panoyu temizle…") { isClearing = true }.disabled(clipboard.items.isEmpty)
             }
-            .disabled(clipboard.items.isEmpty)
-            .confirmationDialog(
-                "\(clipboard.items.count) öğelik pano geçmişi silinsin mi?",
-                isPresented: $confirmClearClipboard
-            ) {
-                Button("Temizle", role: .destructive) { clipboard.clearAll() }
-            } message: {
-                Text("Bu işlem geri alınamaz.")
+        } header: {
+            Text("Pano geçmişi")
+        } footer: {
+            Text("Geçmiş yalnız bu Mac'te, şifrelenmemiş bir dosyada durur. Parola yöneticilerinin gizli işaretlediği içerik kaydedilmez. Sabitlenen öğeler sınıra ve süreye takılmaz.")
+                .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .confirmationDialog(
+            "\(clipboard.overflow(limit: pendingLimit ?? prefs.clipboardLimit)) eski kayıt silinsin mi?",
+            isPresented: Binding(get: { pendingLimit != nil }, set: { if !$0 { pendingLimit = nil } })
+        ) {
+            Button("Sil ve sınırı düşür", role: .destructive) {
+                pendingLimit.map { prefs.clipboardLimit = $0 }
+                pendingLimit = nil
             }
         }
+        .confirmationDialog("Sabitlenenler dışındaki pano geçmişi silinsin mi?", isPresented: $isClearing) {
+            Button("Temizle", role: .destructive) {
+                clipboard.clear()
+                UndoCenter.shared.settle()
+            }
+        } message: {
+            Text("Bu işlem geri alınamaz.")
+        }
 
-        SettingsCard("Raf") {
-            Toggle("Uygulamadan çıkarken rafı temizle", isOn: $prefs.clearShelfOnQuit)
-            Button("Rafı Şimdi Temizle (\(shelf.items.count) öğe)") {
-                confirmClearShelf = true
+        Section {
+            Toggle("Dışarı sürüklenen dosya rafta kalsın", isOn: $prefs.shelfKeepsAfterDrag)
+            Toggle("Çıkışta rafı boşalt", isOn: $prefs.clearShelfOnQuit)
+            LabeledContent("Rafta \(shelf.items.count) öğe var") {
+                Button("Rafı boşalt") { shelf.clearNow() }.disabled(shelf.items.isEmpty)
             }
-            .disabled(shelf.items.isEmpty)
-            .confirmationDialog(
-                "Raftaki \(shelf.items.count) öğe silinsin mi?",
-                isPresented: $confirmClearShelf
-            ) {
-                Button("Temizle", role: .destructive) { shelf.removeAll() }
-            } message: {
-                Text("Raf kopyaları kalıcı olarak silinir; bu işlem geri alınamaz.")
-            }
+        } header: {
+            Text("Raf")
+        } footer: {
+            Text("Raf dosyalarınızın kendisini gösterir; boşaltmak onları silmez. Rafın kendi oluşturduğu kopyalar Çöp Sepeti'ne taşınır.")
+                .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Section("İzinler") {
+            permission("Takvimler", "Zaman sekmesi", .calendars)
+            permission("Anımsatıcılar", "Zaman sekmesi", .reminders)
+            permission("Kamera", "Ayna", .camera)
+        }
+    }
+
+    /// Sınır düşünce kayıt silinecekse önce sorulur.
+    private func requestLimit(_ limit: Int) {
+        if clipboard.overflow(limit: limit) > 0 { pendingLimit = limit } else { prefs.clipboardLimit = limit }
+    }
+
+    private func permission(_ title: String, _ use: String, _ pane: SystemSettingsPane) -> some View {
+        LabeledContent {
+            Button("Ayarı aç") { pane.open() }
+        } label: {
+            Text(title)
+            Text(use)
         }
     }
 }
 
-// MARK: - Section: Hakkında
+// MARK: - Hakkında
 
 private struct AboutSettings: View {
-    @EnvironmentObject private var prefs: Preferences
+    private static let repository = "https://github.com/sayweer/dynamicIsland"
 
     var body: some View {
-        SettingsCard("Dynamic Island for Mac") {
-            HStack(spacing: 12) {
-                MiniIslandGlyph(tint: prefs.accentColor)
-                    .frame(width: 48, height: 34)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Sürüm \(AppInfo.version)")
-                        .font(.callout.weight(.semibold))
-                    Text("MIT Lisansı · Açık Kaynak")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        Section {
+            HStack(spacing: 18) {
+                MascotView(mood: .drifting).frame(width: 52, height: 88)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Dynamic Island").font(.title2.weight(.bold))
+                    Text("Sürüm \(AppInfo.version) · MIT lisansı").foregroundStyle(.secondary)
+                    Text("Reklam yok, abonelik yok. Verileriniz Mac'inizden çıkmaz.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
-            Text("MacBook çentiğini etkileşimli bir merkeze dönüştüren ücretsiz uygulama: dosya rafı, AirDrop, müzik kontrolü, son 20 öğelik pano geçmişi, pomodoro, takvim, kamera aynası ve daha fazlası. Reklam yok, pop-up yok, abonelik yok.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            .padding(.vertical, 6)
         }
+        Section {
+            link("Kaynak kod", Self.repository)
+            link("Sürümler", Self.repository + "/releases")
+            link("Hata bildir ya da öneri gönder", Self.repository + "/issues")
+        }
+    }
 
-        SettingsCard("Bağlantılar") {
-            Link("GitHub deposu", destination: URL(string: "https://github.com/sayweer/dynamicIsland")!)
-            Link(
-                "Sürümler ve güncellemeler",
-                destination: URL(string: "https://github.com/sayweer/dynamicIsland/releases")!
-            )
-            Link(
-                "Hata bildir / öneri gönder",
-                destination: URL(string: "https://github.com/sayweer/dynamicIsland/issues")!
-            )
-        }
+    private func link(_ title: String, _ address: String) -> some View {
+        LabeledContent(title) { URL(string: address).map { Link("Aç", destination: $0) } }
     }
 }
 
-// MARK: - Shared building blocks
-
-private struct SettingsCard<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: Content
-
-    init(_ title: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title.uppercased())
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .kerning(0.5)
-            content
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.primary.opacity(0.045))
-        )
-    }
-}
+// MARK: - Ortak
 
 private struct LabeledSlider: View {
-    let label: String
+    let title: String
     @Binding var value: Double
     let range: ClosedRange<Double>
-    let format: String
-    var valueWidth: CGFloat = 44
+    let text: (Double) -> String
 
-    var body: some View {
-        HStack {
-            Text(label)
-            Slider(value: $value, in: range)
-            Text(String(format: format, value))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: valueWidth, alignment: .trailing)
-        }
+    init(_ title: String, value: Binding<Double>, range: ClosedRange<Double>, text: @escaping (Double) -> String) {
+        self.title = title
+        _value = value
+        self.range = range
+        self.text = text
     }
-}
-
-/// Palet swatch'ları + serbest ColorPicker — tam ayarlar ve hızlı ayarlarda ortak.
-struct AccentSwatchRow: View {
-    @EnvironmentObject private var prefs: Preferences
-    var swatchSize: CGFloat = 24
-    var showsRing: Bool = true
 
     var body: some View {
-        HStack(spacing: swatchSize > 18 ? 10 : 8) {
-            ForEach(Preferences.accentPalette) { option in
-                Button {
-                    prefs.accentHex = option.hex
-                } label: {
-                    Circle()
-                        .fill(option.color)
-                        .frame(width: swatchSize, height: swatchSize)
-                        .overlay {
-                            if prefs.accentHex == option.hex {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: swatchSize * 0.38, weight: .bold))
-                                    .foregroundStyle(.white)
-                            }
-                        }
-                        .overlay(
-                            Circle().strokeBorder(
-                                showsRing && prefs.accentHex == option.hex
-                                    ? Color.primary.opacity(0.8) : .clear,
-                                lineWidth: 2
-                            )
-                            .padding(-3)
-                        )
-                }
-                .buttonStyle(.plain)
-                .help(option.name)
-            }
-            // Serbest renk seçimi — koyu paneldeki accent tüketicilerine yansır.
-            ColorPicker("", selection: Binding(
-                get: { prefs.accentColor },
-                set: { prefs.accentHex = $0.hexString }
-            ), supportsOpacity: false)
-            .labelsHidden()
-            .frame(width: swatchSize, height: swatchSize)
-            .help("Özel renk")
-            Spacer()
-        }
-    }
-}
-
-/// Ayarlardaki canlı kapalı-mod önizlemesi.
-private struct CollapsedPreview: View {
-    @EnvironmentObject private var prefs: Preferences
-
-    var body: some View {
-        HStack(spacing: 0) {
-            Group {
-                switch prefs.collapsedLeft {
-                case .clock:
-                    Text(Date(), format: .dateTime.hour().minute())
-                case .date:
-                    Text(Date(), format: .dateTime.day().month(.abbreviated))
-                case .hidden:
-                    Color.clear
-                }
-            }
-            .font(.caption.monospacedDigit().weight(.medium))
-            .foregroundStyle(.white.opacity(0.85))
-            .frame(width: 64)
-
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Color.white.opacity(0.06))
-                .frame(width: 110, height: 18)
-                .overlay(
-                    Text("çentik")
-                        .font(.system(size: 8))
-                        .foregroundStyle(.white.opacity(0.2))
-                )
-                .padding(.vertical, 3)
-
-            Group {
-                switch prefs.collapsedRight {
-                case .auto:
-                    HStack(spacing: 4) {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.white.opacity(0.85))
-                        if prefs.showEqualizer {
-                            EqualizerBars(playing: true, tint: prefs.accentColor)
-                        }
-                    }
-                case .battery:
-                    // Gerçek kapalı moddaki batteryMini ile aynı görsel dil.
-                    HStack(spacing: 3) {
-                        Text("%84")
-                            .font(.caption.monospacedDigit().weight(.medium))
-                        Image(systemName: "battery.75")
-                            .font(.system(size: 11))
-                    }
-                    .foregroundStyle(.white.opacity(0.85))
-                case .network:
-                    Text("↓ 1.2 MB/s")
-                        .font(.system(size: 8).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.75))
-                case .hidden:
-                    Color.clear
-                }
-            }
-            .frame(width: 64)
-        }
-        .frame(height: 30)
-        .background(
-            NotchShape(bottomRadius: 12).fill(Color.black)
-        )
-        .overlay(
-            NotchShape(bottomRadius: 12)
-                .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
-        )
-    }
-}
-
-/// Küçük ada glifi (sidebar ve hakkında bölümü için).
-struct MiniIslandGlyph: View {
-    var tint: Color = Color(hex: "#30D158")
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                RoundedRectangle(cornerRadius: geo.size.height * 0.28, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color(hex: "#34345A"), Color(hex: "#0C0C14")],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                Capsule()
-                    .fill(Color.black)
-                    .frame(width: geo.size.width * 0.62, height: geo.size.height * 0.34)
-                    .overlay(
-                        HStack(spacing: geo.size.width * 0.04) {
-                            Capsule().frame(width: 1.5, height: geo.size.height * 0.14)
-                            Capsule().frame(width: 1.5, height: geo.size.height * 0.2)
-                            Capsule().frame(width: 1.5, height: geo.size.height * 0.11)
-                        }
-                        .foregroundStyle(tint)
-                    )
-                    .overlay(
-                        Capsule().strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5)
-                    )
-            }
-        }
-    }
-}
-
-// MARK: - Quick settings inside the island
-
-struct SettingsQuickView: View {
-    @EnvironmentObject private var prefs: Preferences
-    @EnvironmentObject private var clipboard: ClipboardManager
-    @EnvironmentObject private var shelf: ShelfManager
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            CardTitle("Hızlı Ayarlar", symbol: "gearshape.fill")
-            HStack(spacing: 16) {
-                Toggle("İmleçle aç", isOn: $prefs.hoverToExpand)
-                Toggle("Ekolayzır", isOn: $prefs.showEqualizer)
-                Toggle("Haptik", isOn: $prefs.hapticsEnabled)
-            }
-            .toggleStyle(.switch)
-            .controlSize(.mini)
-            .font(.caption)
-            .foregroundStyle(.white.opacity(0.85))
-
-            HStack(spacing: 8) {
-                Text("Vurgu:")
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.5))
-                AccentSwatchRow(swatchSize: 15, showsRing: false)
-            }
-
-            Divider().overlay(Color.white.opacity(0.1))
-            HStack(spacing: 10) {
-                ConfirmingButton(title: "Panoyu temizle", systemImage: "trash", tint: .white.opacity(0.6)) {
-                    clipboard.clearAll()
-                }
-                ConfirmingButton(title: "Rafı temizle", systemImage: "tray", tint: .white.opacity(0.6)) {
-                    shelf.removeAll()
-                }
-            }
-            Spacer()
+        LabeledContent(title) {
             HStack {
-                Text("DynamicIsland v\(AppInfo.version) · MIT · Açık Kaynak")
-                    .font(.system(size: 9))
-                    .foregroundStyle(.white.opacity(0.3))
-                Spacer()
-                Button {
-                    NSApp.sendAction(#selector(AppDelegate.openSettings), to: nil, from: nil)
-                } label: {
-                    Label("Tüm Ayarlar…", systemImage: "arrow.up.forward.square")
-                        .font(.caption2)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(prefs.accentColor)
-                Button {
-                    NSApp.terminate(nil)
-                } label: {
-                    Label("Çıkış", systemImage: "power")
-                        .font(.caption2)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.red.opacity(0.8))
+                Slider(value: $value, in: range).labelsHidden().accessibilityLabel(title)
+                Text(text(value)).monospacedDigit().foregroundStyle(.secondary).frame(width: 60, alignment: .trailing)
             }
+            .frame(width: 250)
         }
-        .islandCard()
     }
 }
