@@ -11,6 +11,7 @@ final class IslandHold {
 
     private weak var panel: NSPanel?
     private var openMenus = 0
+    private weak var openMenu: NSMenu?
     private var held = false
     private var cancellables: Set<AnyCancellable> = []
 
@@ -18,7 +19,10 @@ final class IslandHold {
         self.panel = panel
         let center = NotificationCenter.default
         center.publisher(for: NSMenu.didBeginTrackingNotification)
-            .sink { [weak self] _ in self?.openMenus += 1 }
+            .sink { [weak self] note in
+                self?.openMenus += 1
+                self?.openMenu = note.object as? NSMenu
+            }
             .store(in: &cancellables)
         center.publisher(for: NSMenu.didEndTrackingNotification)
             .sink { [weak self] _ in
@@ -35,6 +39,13 @@ final class IslandHold {
         .receive(on: DispatchQueue.main)
         .sink { [weak self] _ in self?.reconsider() }
         .store(in: &cancellables)
+    }
+
+    /// Adadan açılmış bir menü varsa onu kapatır. ESC önce menüye aittir.
+    func dismissMenu() -> Bool {
+        guard openMenus > 0, let openMenu else { return false }
+        openMenu.cancelTracking()
+        return true
     }
 
     /// Kapanma anında sorulur; `true` ise ada açık kalır ve sebep kalkınca haber verilir.
