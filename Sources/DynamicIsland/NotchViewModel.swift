@@ -56,6 +56,9 @@ final class NotchViewModel: ObservableObject {
         CGSize(width: collapsedSize.width + 156, height: collapsedSize.height)
     }
 
+    /// Kapanma anında sorulur: yazı yazılıyor ya da menü açıksa ada beklesin.
+    var shouldHoldOpen: (() -> Bool)?
+
     private var collapseWorkItem: DispatchWorkItem?
 
     func refreshGeometry() {
@@ -90,7 +93,8 @@ final class NotchViewModel: ObservableObject {
         collapseWorkItem?.cancel()
         guard isExpanded else { return }
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.isMouseInside, !self.isDragHovering else { return }
+            guard let self, !self.isMouseInside, !self.isDragHovering,
+                  self.shouldHoldOpen?() != true else { return }
             withAnimation(Preferences.shared.collapseSpring) {
                 self.isExpanded = false
             }

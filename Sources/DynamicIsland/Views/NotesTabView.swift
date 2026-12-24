@@ -6,10 +6,6 @@ struct NotesTabView: View {
     @EnvironmentObject private var browser: BrowserModel
     @EnvironmentObject private var vm: NotchViewModel
 
-    @ViewState private var newNote = ""
-    @ViewState private var newBookmark = ""
-    @ViewState private var editingNoteID: UUID?
-    @ViewState private var editingText = ""
     @FocusState private var editFocused: Bool
 
     var body: some View {
@@ -25,7 +21,7 @@ struct NotesTabView: View {
         VStack(alignment: .leading, spacing: 6) {
             CardTitle("Hızlı Notlar", symbol: "note.text", tint: .yellow)
             HStack(spacing: 6) {
-                TextField("Not yaz ve Enter'a bas…", text: $newNote)
+                TextField("Not yaz ve Enter'a bas…", text: $notes.draftNote)
                     .textFieldStyle(.plain)
                     .font(.caption)
                     .foregroundStyle(.white)
@@ -51,13 +47,13 @@ struct NotesTabView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         ForEach(notes.notes) { note in
                             HStack(alignment: .top, spacing: 6) {
-                                if editingNoteID == note.id {
-                                    TextField("", text: $editingText, axis: .vertical)
+                                if notes.editingID == note.id {
+                                    TextField("", text: $notes.editingText, axis: .vertical)
                                         .textFieldStyle(.plain)
                                         .font(.caption)
                                         .foregroundStyle(.white)
                                         .focused($editFocused)
-                                        .onSubmit(commitNoteEdit)
+                                        .onSubmit(notes.commitEditing)
                                 } else {
                                     Text(note.text)
                                         .font(.caption)
@@ -66,8 +62,8 @@ struct NotesTabView: View {
                                         .textSelection(.enabled)
                                 }
                                 Spacer(minLength: 4)
-                                if editingNoteID == note.id {
-                                    Button(action: commitNoteEdit) {
+                                if notes.editingID == note.id {
+                                    Button(action: notes.commitEditing) {
                                         Image(systemName: "checkmark.circle.fill")
                                             .font(.system(size: 10))
                                             .foregroundStyle(.green)
@@ -76,8 +72,7 @@ struct NotesTabView: View {
                                     .accessibilityLabel("Düzenlemeyi kaydet")
                                 } else {
                                     Button {
-                                        editingNoteID = note.id
-                                        editingText = note.text
+                                        notes.beginEditing(note)
                                         editFocused = true
                                     } label: {
                                         Image(systemName: "pencil")
@@ -118,7 +113,7 @@ struct NotesTabView: View {
         VStack(alignment: .leading, spacing: 6) {
             CardTitle("Yer İmleri", symbol: "bookmark.fill", tint: .blue)
             HStack(spacing: 6) {
-                TextField("Bağlantı yapıştır…", text: $newBookmark)
+                TextField("Bağlantı yapıştır…", text: $notes.draftLink)
                     .textFieldStyle(.plain)
                     .font(.caption)
                     .foregroundStyle(.white)
@@ -191,20 +186,12 @@ struct NotesTabView: View {
     }
 
     private func addNote() {
-        notes.addNote(newNote)
-        newNote = ""
-    }
-
-    private func commitNoteEdit() {
-        if let id = editingNoteID, let note = notes.notes.first(where: { $0.id == id }) {
-            notes.updateNote(note, text: editingText)
-        }
-        editingNoteID = nil
-        editingText = ""
+        notes.addNote(notes.draftNote)
+        notes.draftNote = ""
     }
 
     private func addBookmark() {
-        notes.addBookmark(title: "", urlString: newBookmark)
-        newBookmark = ""
+        notes.addBookmark(title: "", urlString: notes.draftLink)
+        notes.draftLink = ""
     }
 }

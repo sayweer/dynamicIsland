@@ -61,6 +61,7 @@ final class NotchWindowController {
     let panel = NotchPanel()
     private let viewModel: NotchViewModel
     private let hosting: NotchHostingView
+    private let hold: IslandHold
     private var expandWork: DispatchWorkItem?
     /// Hover durumu — yalnızca değişimde aksiyon alınır (mouseMoved seli filtrelenir).
     private var hoverInside = false
@@ -71,6 +72,7 @@ final class NotchWindowController {
     init(viewModel: NotchViewModel, rootView: some View) {
         self.viewModel = viewModel
         self.hosting = NotchHostingView(rootView: AnyView(rootView))
+        self.hold = IslandHold(panel: panel)
         hosting.wantsLayer = true
         hosting.islandRect = { [weak hosting, weak viewModel] in
             guard let hosting, let vm = viewModel else { return .zero }
@@ -83,6 +85,8 @@ final class NotchWindowController {
             return CGRect(x: (b.width - iw) / 2, y: top, width: iw, height: ih)
         }
         panel.contentView = hosting
+        viewModel.shouldHoldOpen = { [weak self] in self?.hold.shouldHold() ?? false }
+        hold.onRelease = { [weak viewModel] in viewModel?.collapse(afterDelay: 1.2) }
         applyFrame()
         panel.orderFrontRegardless()
 

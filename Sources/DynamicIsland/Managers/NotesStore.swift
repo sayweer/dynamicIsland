@@ -21,6 +21,13 @@ final class NotesStore: ObservableObject {
     @Published var notes: [QuickNote] = [] { didSet { persistNotes() } }
     @Published var bookmarks: [Bookmark] = [] { didSet { persistBookmarks() } }
 
+    /// Yarım kalmış yazılar. Ada kapanınca ya da sekme değişince görünüm yok olur;
+    /// taslaklar burada yaşar ki kullanıcı kaldığı yerden sürsün.
+    @Published var draftNote = ""
+    @Published var draftLink = ""
+    @Published private(set) var editingID: UUID?
+    @Published var editingText = ""
+
     private var loading = true
 
     init() {
@@ -47,6 +54,22 @@ final class NotesStore: ObservableObject {
         } else {
             notes[index].text = trimmed
         }
+    }
+
+    /// Açık düzenlemeyi kaydedip yenisine geçer; önceki değişiklik kaybolmaz.
+    func beginEditing(_ note: QuickNote) {
+        commitEditing()
+        editingID = note.id
+        editingText = note.text
+    }
+
+    func commitEditing() {
+        defer {
+            editingID = nil
+            editingText = ""
+        }
+        guard let editingID, let note = notes.first(where: { $0.id == editingID }) else { return }
+        updateNote(note, text: editingText)
     }
 
     func addBookmark(title: String, urlString: String) {
