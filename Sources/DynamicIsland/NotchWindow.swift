@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Borderless, transparent, always-on-top panel anchored to the top-center.
@@ -29,6 +30,10 @@ final class NotchPanel: NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         animationBehavior = .none
+        // Tıklamak klavyeyi adaya çekmesin: panel yalnızca bir yazı alanına tıklanınca
+        // anahtar pencere olur. Yoksa panodan öğe seçtikten sonra basılan ⌘V adaya gider,
+        // kullanıcının yazdığı belgeye değil.
+        becomesKeyOnlyIfNeeded = true
     }
 
     override var canBecomeKey: Bool { true }
@@ -48,6 +53,9 @@ final class NotchHostingView: NSHostingView<AnyView> {
     /// Adanın pencere (content) koordinatındaki dikdörtgenini veren closure.
     var islandRect: (() -> CGRect)?
 
+    /// SwiftUI düğmeleri klavye istemez; isteyen yazı alanları bunu kendileri bildirir.
+    override var needsPanelToBecomeKey: Bool { false }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let rect = islandRect?() else { return super.hitTest(point) }
         // point superview koordinatında gelir; ada dikdörtgeni self koordinatında.
@@ -63,6 +71,7 @@ final class NotchWindowController {
     private let hosting: NotchHostingView
     private let hold: IslandHold
     private var expandWork: DispatchWorkItem?
+    private var collapseObserver: AnyCancellable?
     /// Hover durumu — yalnızca değişimde aksiyon alınır (mouseMoved seli filtrelenir).
     private var hoverInside = false
     // İki bağımsız hover kaynağı (kuşak + askı), ikisi de updateHover'a besler:
@@ -89,6 +98,11 @@ final class NotchWindowController {
         hold.onRelease = { [weak viewModel] in viewModel?.collapse(afterDelay: 1.2) }
         applyFrame()
         panel.orderFrontRegardless()
+        collapseObserver = viewModel.$isExpanded
+            .dropFirst()
+            .filter { !$0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.releaseKeyboard() }
 
         // TEK hover kaynağı (NotchDrop tarzı, en dayanıklı): global + local
         // mouseMoved monitörü + ekran-koordinatında ada rect testi. Accessory
@@ -129,6 +143,15 @@ final class NotchWindowController {
         ) { [weak self] _ in
             Task { @MainActor in self?.applyFrame() }
         }
+    }
+
+    /// Ada kapanırken klavye hâlâ paneldeyse kullanıcının önceki penceresine geri verilir.
+    /// Panel aktif olmayan bir uygulamaya ait; odağı bırakmasının tek yolu bir an gizlenmektir.
+    private func releaseKeyboard() {
+        guard panel.isKeyWindow else { return }
+        panel.makeFirstResponder(nil)
+        panel.orderOut(nil)
+        panel.orderFrontRegardless()
     }
 
     deinit {
