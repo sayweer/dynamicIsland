@@ -43,15 +43,20 @@ struct MascotMood: Equatable {
 /// oynar; müzik saatlerce çalsa da uygulama kare başına iş yapmaz.
 struct MascotView: NSViewRepresentable {
     var mood: MascotMood = .calm
+    /// Adada kullanıcının vurgu rengini, uygulama pencerelerinde logonun kırmızısını izler.
+    var tint = Brand.red
     var headOnly = false
     /// Gözler imleci izlesin mi (yalnız açık panelde anlamlı).
     var followsPointer = false
     /// Değer her değiştiğinde karakter bir kez zıplar.
     var hop = 0
+    /// Ekrana gelince parçalarından bir kez kurulsun (karşılama).
+    var assembles = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeNSView(context: Context) -> MascotLayerView {
         let view = MascotLayerView(headOnly: headOnly)
+        view.assemblesOnAppear = assembles
         view.setAccessibilityElement(false)
         return view
     }
@@ -59,6 +64,7 @@ struct MascotView: NSViewRepresentable {
     func updateNSView(_ view: MascotLayerView, context: Context) {
         view.reduceMotion = reduceMotion
         view.followsPointer = followsPointer
+        view.setTint(NSColor(tint).cgColor)
         view.apply(mood)
         view.hop(token: hop)
     }
@@ -87,6 +93,10 @@ final class MascotLayerView: NSView {
     var reduceMotion = false {
         didSet { if reduceMotion != oldValue { refreshAnimations() } }
     }
+
+    /// Bitmeyen döngüler Düşük Güç Modu'nda durur; tek seferlik tepkiler sürer.
+    private var allowsLoops: Bool { !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled }
+    private nonisolated(unsafe) var powerObserver: NSObjectProtocol?
 
     var followsPointer = false {
         didSet {
@@ -118,7 +128,12 @@ final class MascotLayerView: NSView {
             tentacle.lineCap = .round
             figure.addSublayer(tentacle)
         }
+        powerObserver = NotificationCenter.default.addObserver(
+            forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main
+        ) { [weak self] _ in MainActor.assumeIsolated { self?.refreshAnimations() } }
     }
+
+    deinit { if let powerObserver { NotificationCenter.default.removeObserver(powerObserver) } }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) kullanılmıyor") }
@@ -129,9 +144,15 @@ final class MascotLayerView: NSView {
 
     // MARK: - Geometri
 
+    var assemblesOnAppear = false
+
     override func layout() {
         super.layout()
         rebuild()
+        if assemblesOnAppear, scale > 0, window != nil {
+            assemblesOnAppear = false
+            assemble()
+        }
     }
 
     override func viewDidChangeBackingProperties() {
@@ -209,6 +230,14 @@ final class MascotLayerView: NSView {
 
     // MARK: - Durum
 
+    func setTint(_ color: CGColor) {
+        guard faces[0].fillColor != color else { return }
+        withoutActions {
+            faces.forEach { $0.fillColor = color }
+            tentacles.forEach { $0.strokeColor = color }
+        }
+    }
+
     func apply(_ newMood: MascotMood) {
         guard newMood != mood else { return }
         let onlyLevels = newMood.eyes == mood.eyes
@@ -238,7 +267,7 @@ final class MascotLayerView: NSView {
         animateEyes()
         settleTentacles()
         tentacles.forEach { $0.removeAnimation(forKey: Key.loop) }
-        guard !reduceMotion, !headOnly else { return }
+        guard allowsLoops, !headOnly else { return }
         switch mood.tentacles {
         case .equalizer: startEqualizer()
         case .drift: startSway(reach: 9, period: 5.2, stretch: 1)
@@ -268,7 +297,7 @@ final class MascotLayerView: NSView {
                 settle.timingFunction = CAMediaTimingFunction(name: .easeOut)
                 eye.add(settle, forKey: "mascot.settle")
             }
-            guard !reduceMotion, mood.eyes != .closed, mood.eyes != .smile else { continue }
+            guard allowsLoops, mood.eyes != .closed, mood.eyes != .smile else { continue }
             // Tek uzun döngüde bir tekli, bir çiftli kırpma: düzenli görünmesin.
             let period = 11.0
             let blink = CAKeyframeAnimation(keyPath: "transform.scale.y")
@@ -315,7 +344,7 @@ final class MascotLayerView: NSView {
         case .levels(let levels):
             // Boş dokunaç tamamen kaybolmaz; yuvarlak bir nokta kalır.
             return 0.2 + 0.8 * (levels.indices.contains(index) ? levels[index] : 1)
-        case .equalizer where reduceMotion: return [0.8, 1, 0.7, 0.9][index]
+        case .equalizer where !allowsLoops: return [0.8, 1, 0.7, 0.9][index]
         case .reach: return 1.14
         default: return 1
         }
