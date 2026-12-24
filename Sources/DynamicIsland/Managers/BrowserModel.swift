@@ -2,7 +2,7 @@ import Combine
 import SwiftUI
 import WebKit
 
-/// In-notch mini browser backed by a persistent WKWebView.
+/// Adadaki mini tarayıcı. Varsayılan olarak kapalı bir modüldür.
 @MainActor
 final class BrowserModel: NSObject, ObservableObject {
     @Published var addressText = ""
@@ -16,17 +16,16 @@ final class BrowserModel: NSObject, ObservableObject {
     /// yazmakta olduğu metni ezmesin. View odak durumunu buraya yansıtır.
     var isEditingAddress = false
 
-    let webView: WKWebView
+    /// İlk kullanımda kurulur: modül kapalıyken WebKit süreçleri hiç başlamaz.
+    private(set) lazy var webView = makeWebView()
     private var cancellables: Set<AnyCancellable> = []
     /// Yeniden dene için: provizyonel yükleme başarısız olduğunda `webView.url`
     /// hâlâ eski sayfayı (veya nil) gösterir; hedefi ayrıca saklarız.
     private var lastRequestedURL: URL?
 
-    override init() {
-        let configuration = WKWebViewConfiguration()
-        webView = WKWebView(frame: .zero, configuration: configuration)
+    private func makeWebView() -> WKWebView {
+        let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         webView.allowsBackForwardNavigationGestures = true
-        super.init()
         webView.navigationDelegate = self
 
         webView.publisher(for: \.isLoading)
@@ -51,6 +50,7 @@ final class BrowserModel: NSObject, ObservableObject {
                 }
             }
             .store(in: &cancellables)
+        return webView
     }
 
     func submit() {
