@@ -1,105 +1,47 @@
-#!/usr/bin/env swift
-// Dynamic Island app ikonunu programatik çizer: 1024px master PNG üretir.
-// Kullanım: swift scripts/make-icon.swift <çıktı.png>
+// Uygulama ikonunun 1024 px ana görselini logonun geometrisinden çizer.
+// Doğrudan çalıştırılmaz; geometriyi uygulamayla paylaşabilmek için scripts/make-icon.sh derler.
 
 import AppKit
 
-let outputPath = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "icon-1024.png"
-let canvas = 1024
+@main
+enum MakeIcon {
+    static func main() throws {
+        let output = CommandLine.arguments.dropFirst().first ?? "icon-1024.png"
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let context = CGContext(
+            data: nil, width: 1024, height: 1024, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )!
+        // macOS ikon ızgarası: 1024'lük tuvalde 824'lük plaka ve yumuşak bir gölge.
+        let plate = CGRect(x: 100, y: 100, width: 824, height: 824)
+        let shape = CGPath(roundedRect: plate, cornerWidth: 186, cornerHeight: 186, transform: nil)
 
-guard let rep = NSBitmapImageRep(
-    bitmapDataPlanes: nil,
-    pixelsWide: canvas,
-    pixelsHigh: canvas,
-    bitsPerSample: 8,
-    samplesPerPixel: 4,
-    hasAlpha: true,
-    isPlanar: false,
-    colorSpaceName: .deviceRGB,
-    bytesPerRow: 0,
-    bitsPerPixel: 0
-) else {
-    fatalError("bitmap rep oluşturulamadı")
+        context.saveGState()
+        context.setShadow(offset: CGSize(width: 0, height: -12), blur: 28, color: CGColor(gray: 0, alpha: 0.35))
+        context.addPath(shape)
+        context.setFillColor(CGColor(srgbRed: 17 / 255, green: 17 / 255, blue: 17 / 255, alpha: 1))
+        context.fillPath()
+        context.restoreGState()
+
+        // Düz siyah Dock'ta delik gibi durur; üstten gelen hafif bir ışık yüzey hissi verir.
+        context.saveGState()
+        context.addPath(shape)
+        context.clip()
+        let light = CGGradient(
+            colorsSpace: space, colors: [CGColor(gray: 1, alpha: 0.10), CGColor(gray: 1, alpha: 0)] as CFArray, locations: [0, 1]
+        )!
+        context.drawLinearGradient(light, start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 420), options: [])
+        context.restoreGState()
+
+        // Logo geometrisi y'si aşağı artan bir tuvaldedir.
+        context.translateBy(x: 0, y: 1024)
+        context.scaleBy(x: 1, y: -1)
+        context.concatenate(LogoGeometry.transform(to: CGRect(x: 212, y: 212, width: 600, height: 600)))
+        context.addPath(LogoShape.cgPath())
+        context.setFillColor(Brand.redCG)
+        context.fillPath(using: .evenOdd)
+
+        let png = NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+        try png.write(to: URL(fileURLWithPath: output))
+    }
 }
-
-NSGraphicsContext.saveGraphicsState()
-NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-
-func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
-    NSColor(
-        srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
-        green: CGFloat((hex >> 8) & 0xFF) / 255,
-        blue: CGFloat(hex & 0xFF) / 255,
-        alpha: alpha
-    )
-}
-
-let accent = color(0x30D158)
-
-// --- Arka plan: macOS squircle (824pt, %10 kenar boşluğu) ---
-let bgRect = NSRect(x: 100, y: 100, width: 824, height: 824)
-let bgPath = NSBezierPath(roundedRect: bgRect, xRadius: 186, yRadius: 186)
-NSGradient(colors: [color(0x3A3A64), color(0x16161F), color(0x0A0A10)])!
-    .draw(in: bgPath, angle: -90)
-
-// Üstte hafif parlama (sheen)
-bgPath.addClip()
-let sheenRect = NSRect(x: 100, y: 574, width: 824, height: 350)
-NSGradient(
-    starting: NSColor.white.withAlphaComponent(0.10),
-    ending: NSColor.white.withAlphaComponent(0)
-)!.draw(in: NSBezierPath(rect: sheenRect), angle: -90)
-
-// --- Pill altındaki yeşil ışıma (kenarı iyice yumuşak, katmanlı) ---
-for (alpha, width, height, yOffset) in [
-    (0.10, 760.0, 340.0, -40.0),
-    (0.10, 620.0, 260.0, -20.0),
-    (0.12, 480.0, 190.0, -8.0),
-] {
-    let glowRect = NSRect(
-        x: 512 - width / 2,
-        y: (520 + yOffset) - height / 2,
-        width: width,
-        height: height
-    )
-    NSGradient(
-        starting: accent.withAlphaComponent(alpha),
-        ending: accent.withAlphaComponent(0)
-    )!.draw(in: NSBezierPath(ovalIn: glowRect), relativeCenterPosition: .zero)
-}
-
-// --- Island pill ---
-let pillRect = NSRect(x: 252, y: 476, width: 520, height: 168)
-let pill = NSBezierPath(roundedRect: pillRect, xRadius: 84, yRadius: 84)
-color(0x000000).setFill()
-pill.fill()
-NSColor.white.withAlphaComponent(0.22).setStroke()
-pill.lineWidth = 4
-pill.stroke()
-
-// --- Pill içi: EQ barları + kamera noktası ---
-let barHeights: [CGFloat] = [64, 108, 82, 124]
-let barWidth: CGFloat = 26
-let barGap: CGFloat = 16
-var barX: CGFloat = 380
-accent.setFill()
-for height in barHeights {
-    let barRect = NSRect(x: barX, y: 560 - height / 2, width: barWidth, height: height)
-    NSBezierPath(roundedRect: barRect, xRadius: barWidth / 2, yRadius: barWidth / 2).fill()
-    barX += barWidth + barGap
-}
-
-NSColor.white.withAlphaComponent(0.92).setFill()
-let dotRect = NSRect(x: 612 - 30, y: 560 - 30, width: 60, height: 60)
-NSBezierPath(ovalIn: dotRect).fill()
-// kamera noktası içinde koyu iris
-color(0x1C1C2E).setFill()
-NSBezierPath(ovalIn: dotRect.insetBy(dx: 17, dy: 17)).fill()
-
-NSGraphicsContext.restoreGraphicsState()
-
-guard let png = rep.representation(using: .png, properties: [:]) else {
-    fatalError("png üretilemedi")
-}
-try! png.write(to: URL(fileURLWithPath: outputPath))
-print("✓ ikon yazıldı: \(outputPath)")
