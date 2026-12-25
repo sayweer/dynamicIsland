@@ -222,6 +222,32 @@ struct LayoutTests {
     }
 }
 
+@Suite("Tam ekran")
+struct FullScreenTests {
+    private func space(_ display: String, _ type: Int) -> [String: Any] {
+        ["Display Identifier": display, "Current Space": ["type": type]]
+    }
+
+    @Test("Yalnız tam ekran gösteren ekran etkilenir")
+    func perDisplay() {
+        let spaces = [space("DIS", 4), space("DAHILI", 0)]
+        #expect(FullScreenSpaces.isActive(display: "DIS", in: spaces))
+        #expect(!FullScreenSpaces.isActive(display: "DAHILI", in: spaces))
+    }
+
+    @Test("Ekranlar alanı paylaşıyorsa tam ekran hepsini kaplar")
+    func sharedSpaces() {
+        #expect(FullScreenSpaces.isActive(display: "DAHILI", in: [space("Main", 4)]))
+        #expect(!FullScreenSpaces.isActive(display: "DAHILI", in: [space("Main", 0)]))
+    }
+
+    @Test("Tanınmayan yanıt tam ekran sayılmaz")
+    func unknown() {
+        #expect(!FullScreenSpaces.isActive(display: "DAHILI", in: []))
+        #expect(!FullScreenSpaces.isActive(display: "DAHILI", in: [["Display Identifier": "DAHILI"]]))
+    }
+}
+
 @Suite("İmleç ve hareket")
 struct PointerTests {
     @Test("Hızlı geçiş niyet sayılmaz, duran imleç sayılır")

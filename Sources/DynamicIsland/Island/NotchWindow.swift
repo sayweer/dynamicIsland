@@ -106,6 +106,8 @@ final class NotchWindowController {
     var onKey: ((NSEvent) -> Bool)?
     /// İmlecin ekrandaki yeri. Testler gerçek fareyi oynatmadan kendi konumlarını verir.
     var pointer: () -> CGPoint = { NSEvent.mouseLocation }
+    /// Ekran tam ekran bir uygulama mı gösteriyor? Testler kendi yanıtını verir.
+    var isShowingFullScreen: (NSScreen) -> Bool = FullScreenSpaces.isActive(on:)
 
     init(viewModel: NotchViewModel, activities: ActivityCenter, music: MusicManager, rootView: some View) {
         self.viewModel = viewModel
@@ -160,22 +162,12 @@ final class NotchWindowController {
             center.publisher(for: NSApplication.didChangeScreenParametersNotification),
             // Uyanınca ekran parametresi değişmese de geometri bayatlayabiliyor.
             workspace.publisher(for: NSWorkspace.didWakeNotification),
+            // Tam ekrana girmek ve çıkmak da alan değiştirir.
             workspace.publisher(for: NSWorkspace.activeSpaceDidChangeNotification)
         )
         .receive(on: DispatchQueue.main)
         .sink { [weak self] _ in self?.applyFrame() }
         .store(in: &cancellables)
-
-        // Öndeki uygulama tam ekrana geçince bu değer değişir; izin gerektirmez.
-        NSApp.publisher(for: \.currentSystemPresentationOptions)
-            .map { $0.contains(.fullScreen) }
-            .removeDuplicates()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] fullScreen in
-                self?.isFullScreen = fullScreen
-                self?.applyFrame()
-            }
-            .store(in: &cancellables)
 
         // Geometriyi etkileyen tercihler. Değer yazıldıktan sonra okumak için bir tur beklenir.
         prefs.objectWillChange
@@ -436,20 +428,32 @@ final class NotchWindowController {
 
     func applyFrame() {
         screen = ScreenGeometry.target(for: prefs.placement, pointer: pointer())
-        guard let screen, hiddenUntil == nil,
-              screen.hasNotch || prefs.showOnNotchlessScreens,
-              !(isFullScreen && prefs.fullScreen == .hide) else {
-            hidePanel()
-            return
-        }
+        guard let screen else { return hidePanel() }
+        let wasFullScreen = isFullScreen
+        isFullScreen = isShowingFullScreen(screen)
         viewModel.isQuiet = isFullScreen && prefs.fullScreen == .quiet
+        // Gizli panel de yerine konur: kısayol onu tam ekranın üstünde açabilir.
         viewModel.refreshGeometry(screen: screen)
         let canvas = viewModel.layout.canvas
         // Fiziksel çentik ekran merkezinden yarım nokta kayık raporlanabilir; çentiğe hizala.
         var frame = screen.topAnchoredRect(width: canvas.width, height: canvas.height)
         frame.origin.x = frame.origin.x.rounded()
         if panel.frame != frame { panel.setFrame(frame, display: true) }
-        if !panel.isVisible { panel.orderFrontRegardless() }
+        // Tam ekrandayken kısayolla açılan ada, kullanıcı kapatana dek açık kalır.
+        let isOpenOverFullScreen = wasFullScreen && viewModel.isOpen
+        if hiddenUntil != nil || !(screen.hasNotch || prefs.showOnNotchlessScreens)
+            || isHiddenByFullScreen(on: screen) && !isOpenOverFullScreen {
+            hidePanel()
+        } else if !panel.isVisible {
+            panel.orderFrontRegardless()
+        }
+    }
+
+    /// "Yalnız çentik" çentiksiz ekranda videonun üstünde siyah bir hap bırakırdı; orada
+    /// geriye kalacak bir çentik olmadığı için ada bütünüyle çekilir.
+    private func isHiddenByFullScreen(on screen: NSScreen) -> Bool {
+        guard isFullScreen else { return false }
+        return prefs.fullScreen == .hide || prefs.fullScreen == .quiet && !screen.hasNotch
     }
 
     /// Paneli gizlerken adayı da kapat: `orderOut` SwiftUI hiyerarşisini sökmez, kapanmazsa

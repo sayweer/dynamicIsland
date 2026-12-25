@@ -59,7 +59,7 @@ Güncellemek için `git pull && ./build-app.sh --run`. Uygulama geçici (ad-hoc)
 | Dosya bırak | Çentiğe sürükleyin: solda raf, sağda AirDrop |
 | Parça değiştir | Müzik çalarken kapalı adada yana kaydırın |
 
-Kısayollar, boşken görünen içerik, vurgu rengi ve canlı etkinlikler Ayarlar'dan değişir. Tam ekran uygulamalarda ada kendini yalnız çentiğe indirir.
+Kısayollar, boşken görünen içerik, vurgu rengi ve canlı etkinlikler Ayarlar'dan değişir. Tam ekran uygulamalarda ada kendini yalnız çentiğe indirir; isterseniz bütünüyle gizlenir.
 
 ## Gizlilik
 
